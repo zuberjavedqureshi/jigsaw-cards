@@ -1,6 +1,8 @@
 # W4-R2 — Four-Image Visual Prototype (specification)
 
-> Status: **proposed, not started** (prepared in W4-R1, 2026-11-28). It starts only after the product owner approves the W4-R1 PRD revision and this specification. It produces review material, not game content: no pictures are registered and no gameplay, progression, difficulty or board code changes.
+> Status: **completed and approved 2026-11-28.** The product owner supplied four AI-generated images (OpenAI / ChatGPT, 1254 × 1254 PNG with C2PA credentials). They were evaluated in `artwork_prototype/final_candidates/FINAL_CANDIDATE_EVALUATION.md` and approved as prototype candidates (PRD VI-07; ARTWORK_GUIDELINES §6). **Outcome against this specification:** AI-first sourcing replaced the stock-plus-AI mix in §3. Native 1254 px replaced the 2048 px target and masters of at least 3000 px in §4, with no upscaling. WebP q90 was chosen instead of the 800 KB cap being tested at 2048 px. No pictures were registered, and no gameplay, progression, difficulty or board code changed. The original specification follows unchanged.
+>
+> *Original status (2026-11-28, W4-R1): proposed, not started.*
 
 ## 1. Objective
 
