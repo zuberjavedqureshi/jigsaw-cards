@@ -22,3 +22,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # W4-R3: plain `flutter build` and `flutter run` use the production flavor.
+  default-flavor: production
+  assets:
+    # Development-only W4-R2 prototype pictures (W4-R3 decision D1): bundled
+    # only in the artworkPreview flavor, never in production builds.
+    - path: assets/artwork/prototype/
+      flavors:
+        - artworkPreview

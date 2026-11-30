@@ -1,8 +1,11 @@
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../artwork/artwork_source.dart';
 import '../artwork/puzzle_artwork.dart';
+import '../artwork/raster_artwork.dart';
 import '../game/intro/intro_timeline.dart';
 import '../game/puzzle_game.dart';
 import '../game/puzzle_game_bridge.dart';
@@ -23,6 +26,13 @@ class PuzzleScreen extends ConsumerStatefulWidget {
 class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
   PuzzleGame? _game;
   int? _gameRound;
+  PuzzleArtwork? _gameArtwork;
+
+  /// This screen's own handle to the current raster picture (W4-R3), so
+  /// the game and the completion picture never draw a released image.
+  /// Released a frame after it is replaced, and when the screen goes.
+  RasterArtwork? _held;
+  RasterArtwork? _heldFrom;
 
   /// True from the first Next puzzle tap until the new puzzle's game
   /// exists: further taps are ignored and sequences never overlap (GP-40).
@@ -32,8 +42,11 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
       ref.read(puzzleControllerProvider.notifier);
 
   PuzzleGame _gameFor(PuzzleState s, PuzzleArtwork artwork) {
-    if (_game == null || _gameRound != s.round) {
+    if (_game == null ||
+        _gameRound != s.round ||
+        !identical(_gameArtwork, artwork)) {
       _gameRound = s.round;
+      _gameArtwork = artwork;
       _transitioning = false;
       // Explicit initial sync: the game starts from the current puzzle.
       _game = PuzzleGame(
@@ -62,6 +75,34 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
     if (!started) _controller.newPuzzle();
   }
 
+  /// Keeps this screen's own handle to [loaded] (see [_held]).
+  RasterArtwork _hold(RasterArtwork loaded) {
+    if (!identical(loaded, _heldFrom)) {
+      _releaseHeld();
+      _held = loaded.clone();
+      _heldFrom = loaded;
+    }
+    return _held!;
+  }
+
+  /// Releases the held raster handle after the current frame, when no
+  /// game or painter can still draw it.
+  void _releaseHeld() {
+    final old = _held;
+    _held = null;
+    _heldFrom = null;
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
+
+  @override
+  void dispose() {
+    _held?.dispose();
+    _held = null;
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(puzzleControllerProvider, (prev, next) {
@@ -70,40 +111,116 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
       }
     });
     final s = ref.watch(puzzleControllerProvider);
-    // The current puzzle's picture (follows its difficulty; never cached).
-    final artwork = ref.watch(artworkProvider);
+    // The current puzzle's picture. Code-drawn pictures are ready at once
+    // (unchanged behaviour); raster pictures are loaded first (W4-R3).
+    final PuzzleArtwork artwork;
+    switch (ref.watch(currentArtworkSourceProvider)) {
+      case CodeDrawnSource(artwork: final drawn):
+        if (_held != null) _releaseHeld();
+        artwork = drawn;
+      case final RasterAssetSource source:
+        final loaded = ref.watch(rasterArtworkProvider(source));
+        if (loaded case AsyncData(:final value)) {
+          artwork = _hold(value);
+        } else if (loaded.isLoading) {
+          return _frame(s, const _ArtworkLoading());
+        } else {
+          if (kDebugMode) debugPrint('${loaded.error}');
+          return _frame(
+            s,
+            _ArtworkError(
+              onRetry: () => ref.invalidate(rasterArtworkProvider(source)),
+            ),
+          );
+        }
+    }
     final game = _gameFor(s, artwork);
 
-    return SunlitBackground(
-      child: SafeArea(
-        child: Column(
-          children: [
-            _Header(state: s),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: GameWidget(
-                      key: ValueKey('game_${s.round}'),
-                      game: game,
-                    ),
-                  ),
-                  if (s.showCompletion && !_transitioning)
-                    Positioned.fill(
-                      child: _CompletionOverlay(
-                        artwork: artwork,
-                        swaps: s.swaps,
-                        onNextPuzzle: _nextPuzzle,
-                      ),
-                    ),
-                ],
+    return _frame(
+      s,
+      Stack(
+        children: [
+          Positioned.fill(
+            child: GameWidget(key: ValueKey('game_${s.round}'), game: game),
+          ),
+          if (s.showCompletion && !_transitioning)
+            Positioned.fill(
+              child: _CompletionOverlay(
+                artwork: artwork,
+                swaps: s.swaps,
+                onNextPuzzle: _nextPuzzle,
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
+
+  /// The screen layout around [board]: background, header, board area.
+  Widget _frame(PuzzleState s, Widget board) => SunlitBackground(
+    child: SafeArea(
+      child: Column(
+        children: [
+          _Header(state: s),
+          Expanded(child: board),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Shown while a raster picture is being loaded. The puzzle (and its
+/// introduction) starts only once the picture is ready.
+class _ArtworkLoading extends StatelessWidget {
+  const _ArtworkLoading();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+    key: Key('artwork_loading'),
+    child: SizedBox.square(
+      dimension: 36,
+      child: CircularProgressIndicator(color: Sunlit.sunflower),
+    ),
+  );
+}
+
+/// Shown when a raster picture cannot be loaded. Nothing is substituted;
+/// the player can try again.
+class _ArtworkError extends StatelessWidget {
+  const _ArtworkError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    key: const Key('artwork_error'),
+    child: Container(
+      margin: const EdgeInsets.all(28),
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+      constraints: const BoxConstraints(maxWidth: 360),
+      decoration: BoxDecoration(
+        color: Sunlit.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Sunlit.sunflower, width: 3),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'This picture could not be loaded.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Sunlit.ink, fontSize: 18),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            key: const Key('artwork_retry'),
+            onPressed: onRetry,
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Header extends StatelessWidget {

@@ -29,6 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // W4-R3 (decision D1): "production" is the normal app and the default
+    // flavor (see `default-flavor` in pubspec.yaml), with the same id and
+    // label as before. "artworkPreview" is a development-only build that
+    // bundles the W4-R2 prototype pictures and installs alongside it.
+    flavorDimensions += "variant"
+    productFlavors {
+        create("production") {
+            dimension = "variant"
+            manifestPlaceholders["appLabel"] = "jigsaw_cards"
+        }
+        create("artworkPreview") {
+            dimension = "variant"
+            applicationIdSuffix = ".artworkpreview"
+            versionNameSuffix = "-artwork-preview"
+            manifestPlaceholders["appLabel"] = "JC Artwork Preview"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'raster_artwork.dart';
+
 /// The picture a puzzle is cut from. Pieces render their region of it by
 /// clipping and translating, so implementations only paint the full scene.
 abstract interface class PuzzleArtwork {
@@ -563,6 +565,12 @@ class PlaceholderDaytimeArtwork implements PuzzleArtwork {
 /// uniform scale. [dst] must have the same aspect ratio as [src]; the board
 /// layout guarantees this, so tiles are never stretched.
 void paintTile(Canvas canvas, PuzzleArtwork artwork, Rect dst, Rect src) {
+  if (artwork is RasterArtwork) {
+    // Raster pictures (W4-R3) draw only the tile's region of the image.
+    // Code-drawn pictures keep the exact path below.
+    artwork.paintRegion(canvas, dst, src);
+    return;
+  }
   final scale = dst.width / src.width;
   assert(
     (dst.height / src.height - scale).abs() < 1e-6 * scale + 1e-9,

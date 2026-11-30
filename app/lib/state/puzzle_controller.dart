@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 import '../artwork/artwork_registry.dart';
+import '../artwork/artwork_source.dart';
 import '../artwork/puzzle_artwork.dart';
+import '../artwork/raster_artwork.dart';
 import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
 import '../progression/progression_rules.dart';
@@ -25,16 +28,68 @@ final initialSeedProvider = Provider<int>((ref) {
       : firstPlaySeed(ref.watch(initialLevelProvider));
 });
 
-/// The illustration of the **current puzzle**, derived from its level.
-/// Its source size drives both the domain's tile slicing and the board's
-/// aspect ratio, so they cannot disagree. The controller never reads this
-/// provider (it would be a circular dependency); it uses
-/// [playableArtworkFor] directly.
-final artworkProvider = Provider<PuzzleArtwork>(
-  (ref) => playableArtworkFor(
-    ref.watch(puzzleControllerProvider.select((s) => s.level)),
-  ),
+/// Looks up the picture source of a level. Normal play uses the registry
+/// ([artworkSourceForLevel]); the development artwork preview and tests
+/// override it. Read by the controller, so a level's tile slicing and its
+/// picture always come from the same source.
+final artworkSourceResolverProvider =
+    Provider<ArtworkSource? Function(LevelId)>((ref) => artworkSourceForLevel);
+
+/// Where the **current puzzle's** picture comes from (W4-R3). Known
+/// synchronously, without decoding anything.
+final currentArtworkSourceProvider = Provider<ArtworkSource>((ref) {
+  final level = ref.watch(puzzleControllerProvider.select((s) => s.level));
+  return ref.watch(artworkSourceResolverProvider)(level) ??
+      (throw notPlayableError(level));
+});
+
+/// The illustration of the **current puzzle**, derived from its level, for
+/// **code-drawn** pictures (Sunny Castle). Its source size drives both the
+/// domain's tile slicing and the board's aspect ratio, so they cannot
+/// disagree. A raster picture must be loaded through [rasterArtworkProvider]
+/// instead; reading this for one throws a [StateError]. The controller
+/// never reads this provider (it would be a circular dependency).
+final artworkProvider = Provider<PuzzleArtwork>((ref) {
+  return switch (ref.watch(currentArtworkSourceProvider)) {
+    CodeDrawnSource(:final artwork) => artwork,
+    final RasterAssetSource s => throw StateError(
+      '${s.assetId} is a raster picture; use rasterArtworkProvider',
+    ),
+  };
+});
+
+/// The asset bundle raster pictures are read from (replaceable in tests).
+final artworkAssetBundleProvider = Provider<AssetBundle>((ref) => rootBundle);
+
+/// Loads and decodes one raster picture.
+typedef RasterArtworkLoader = Future<RasterArtwork> Function(
+  RasterAssetSource source,
+  AssetBundle bundle,
 );
+
+/// The raster loader: [loadRasterArtwork] (replaceable in widget tests,
+/// where real image decoding cannot run on the test clock).
+final rasterArtworkLoaderProvider = Provider<RasterArtworkLoader>(
+  (ref) => loadRasterArtwork,
+);
+
+/// A decoded raster picture (W4-R3, PRD VI-11). Loaded once while it is in
+/// use, so Next puzzle on the same picture does not decode again, and
+/// disposed when nothing uses it any more. Failures are reported, never
+/// retried automatically and never replaced by another picture.
+final rasterArtworkProvider = FutureProvider.autoDispose
+    .family<RasterArtwork, RasterAssetSource>((ref, source) async {
+      final artwork = await ref.watch(rasterArtworkLoaderProvider)(
+        source,
+        ref.watch(artworkAssetBundleProvider),
+      );
+      if (!ref.mounted) {
+        artwork.dispose();
+        throw StateError('${source.assetId} is no longer needed');
+      }
+      ref.onDispose(artwork.dispose);
+      return artwork;
+    }, retry: (_, _) => null);
 
 /// Supplies shuffle seeds for new puzzles. The shuffle itself is the
 /// domain's seeded `PicturePuzzle.shuffled`; this only decides which seed
@@ -108,7 +163,7 @@ class PuzzleState {
   );
 }
 
-SourceSize _sourceSize(PuzzleArtwork a) =>
+SourceSize _sourceSize(ArtworkSource a) =>
     SourceSize(a.sourceSize.width, a.sourceSize.height);
 
 /// Application state for the current picture-swap puzzle (hand-written
@@ -119,17 +174,23 @@ class PuzzleController extends Notifier<PuzzleState> {
     final level = ref.read(initialLevelProvider);
     // Validate before anything else: an unplayable override fails here,
     // before a seed is read or a puzzle is created.
-    playableArtworkFor(level);
+    _sourceFor(level);
     final seed = ref.read(initialSeedProvider);
     return PuzzleState(seed: seed, puzzle: _shuffle(seed, level), level: level);
   }
 
-  /// The domain's seeded shuffle for [level]'s board and picture. Uses
-  /// [playableArtworkFor], never [artworkProvider] (which depends on this
-  /// controller).
+  /// The picture source of [level]; throws the standard "not playable"
+  /// [ArgumentError] if it has none.
+  ArtworkSource _sourceFor(LevelId level) =>
+      ref.read(artworkSourceResolverProvider)(level) ??
+      (throw notPlayableError(level));
+
+  /// The domain's seeded shuffle for [level]'s board and picture. Uses the
+  /// picture's source size (known without decoding), never
+  /// [artworkProvider] (which depends on this controller).
   PicturePuzzle _shuffle(int seed, LevelId level) => PicturePuzzle.shuffled(
     levelConfigFor(level).difficulty.grid,
-    _sourceSize(playableArtworkFor(level)),
+    _sourceSize(_sourceFor(level)),
     seed: seed,
   );
 
@@ -189,7 +250,7 @@ class PuzzleController extends Notifier<PuzzleState> {
   /// not playable throws [ArgumentError] before any seed is taken or any
   /// state changes.
   void start(LevelId level, {bool replay = false}) {
-    playableArtworkFor(level);
+    _sourceFor(level);
     final seed = replay
         ? ref.read(puzzleSeedSourceProvider).nextSeed()
         : firstPlaySeed(level);

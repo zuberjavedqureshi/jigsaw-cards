@@ -1,6 +1,6 @@
 # Raster Artwork Support — Technical Proposal
 
-> Status: **proposal for review** (W4-R1, 2026-11-28). Nothing here is implemented. Implementation is a separate, reviewed engineering milestone, recorded as an ADR when approved (QG-07). It supports PRD VI-07 and VI-11.
+> Status: **proposal (W4-R1, 2026-11-28), superseded in detail by the [W4-R3 implementation plan](../development/W4-R3_RASTER_ARTWORK_PLAN.md)** after W4-R2 approved native 1254 px (no upscaling or device-sized decoding) and WebP q90. Nothing here is implemented. Implementation is a separate, reviewed engineering milestone, recorded as an ADR when approved (QG-07). It supports PRD VI-07 and VI-11.
 
 ## 1. Current architecture (inspected at commit `7a045f6`)
 
