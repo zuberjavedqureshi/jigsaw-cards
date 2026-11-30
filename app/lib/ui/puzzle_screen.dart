@@ -9,6 +9,9 @@ import '../artwork/raster_artwork.dart';
 import '../game/intro/intro_timeline.dart';
 import '../game/puzzle_game.dart';
 import '../game/puzzle_game_bridge.dart';
+import '../progression/cards.dart';
+import '../progression/level.dart';
+import '../progression/progression_rules.dart';
 import '../state/praise_settings.dart';
 import '../state/puzzle_controller.dart';
 import 'sunlit_theme.dart';
@@ -74,6 +77,19 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
     final started = _game?.playExit(_controller.newPuzzle) ?? false;
     if (!started) _controller.newPuzzle();
   }
+
+  /// Next level: like [_nextPuzzle], but opens the following level
+  /// (resumed if it has an unfinished puzzle).
+  void _nextLevel(LevelId next) {
+    if (_transitioning) return;
+    setState(() => _transitioning = true);
+    void go() => _controller.play(next);
+    final started = _game?.playExit(go) ?? false;
+    if (!started) go();
+  }
+
+  /// Back to level selection (only when the screen was opened from it).
+  void _leave() => Navigator.of(context).maybePop();
 
   /// Keeps this screen's own handle to [loaded] (see [_held]).
   RasterArtwork _hold(RasterArtwork loaded) {
@@ -148,7 +164,13 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
               child: _CompletionOverlay(
                 artwork: artwork,
                 swaps: s.swaps,
+                reward: s.reward,
                 onNextPuzzle: _nextPuzzle,
+                onNextLevel: switch (nextLevel(s.level)) {
+                  final next? => () => _nextLevel(next),
+                  null => null,
+                },
+                onLevels: Navigator.of(context).canPop() ? _leave : null,
               ),
             ),
         ],
@@ -161,7 +183,10 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
     child: SafeArea(
       child: Column(
         children: [
-          _Header(state: s),
+          _Header(
+            state: s,
+            onBack: Navigator.of(context).canPop() ? _leave : null,
+          ),
           Expanded(child: board),
         ],
       ),
@@ -224,9 +249,10 @@ class _ArtworkError extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.state});
+  const _Header({required this.state, this.onBack});
 
   final PuzzleState state;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -237,6 +263,18 @@ class _Header extends StatelessWidget {
         children: [
           Row(
             children: [
+              if (onBack != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: IconButton(
+                    key: const Key('puzzle_back'),
+                    tooltip: 'Levels',
+                    visualDensity: VisualDensity.compact,
+                    color: Sunlit.onBackdrop,
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: onBack,
+                  ),
+                ),
               Expanded(
                 child: Text(
                   // The current world (World Journey); the picture keeps
@@ -284,7 +322,19 @@ class _Header extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 2),
+          Text(
+            'Level ${state.level.number} · ${state.difficulty.label} '
+            '${state.difficulty.size}×${state.difficulty.size}'
+            '${state.replay ? ' · Replay' : ''}',
+            key: const Key('level_label'),
+            style: const TextStyle(
+              color: Sunlit.onBackdrop,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
           Text(
             state.isComplete
                 ? 'The picture is whole again!'
@@ -298,19 +348,25 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// Completion state (GP-39): the finished illustration and a Next puzzle
-/// action. No rewards are shown in this milestone; reward presentation
-/// attaches here later.
+/// Completion state (GP-39): the finished illustration, the card reward
+/// (CC-03, CC-06) and the next actions: Next level, Play again (the
+/// original "Next puzzle" reshuffle, GP-40) and Levels.
 class _CompletionOverlay extends StatelessWidget {
   const _CompletionOverlay({
     required this.artwork,
     required this.swaps,
+    required this.reward,
     required this.onNextPuzzle,
+    required this.onNextLevel,
+    required this.onLevels,
   });
 
   final PuzzleArtwork artwork;
   final int swaps;
+  final CompletionReward? reward;
   final VoidCallback onNextPuzzle;
+  final VoidCallback? onNextLevel;
+  final VoidCallback? onLevels;
 
   @override
   Widget build(BuildContext context) {
@@ -356,15 +412,18 @@ class _CompletionOverlay extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                AspectRatio(
-                  aspectRatio: src.width / src.height,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Sunlit.frameEdge, width: 3),
-                    ),
-                    child: CustomPaint(
-                      key: const Key('completed_picture'),
-                      painter: _PicturePainter(artwork),
+                // Shrinks on short screens so the reward and actions fit.
+                Flexible(
+                  child: AspectRatio(
+                    aspectRatio: src.width / src.height,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Sunlit.frameEdge, width: 3),
+                      ),
+                      child: CustomPaint(
+                        key: const Key('completed_picture'),
+                        painter: _PicturePainter(artwork),
+                      ),
                     ),
                   ),
                 ),
@@ -373,11 +432,42 @@ class _CompletionOverlay extends StatelessWidget {
                   'Solved in $swaps swaps',
                   style: const TextStyle(color: Sunlit.ink, fontSize: 15),
                 ),
+                if (reward case final r?) ...[
+                  const SizedBox(height: 10),
+                  _RewardBanner(reward: r),
+                ],
                 const SizedBox(height: 14),
-                FilledButton(
-                  key: const Key('next_puzzle'),
-                  onPressed: onNextPuzzle,
-                  child: const Text('Next puzzle'),
+                if (onNextLevel != null) ...[
+                  FilledButton(
+                    key: const Key('next_level'),
+                    onPressed: onNextLevel,
+                    child: const Text('Next level'),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  children: [
+                    if (onLevels != null)
+                      TextButton(
+                        key: const Key('levels'),
+                        onPressed: onLevels,
+                        child: const Text('Levels'),
+                      ),
+                    if (onNextLevel != null)
+                      TextButton(
+                        key: const Key('next_puzzle'),
+                        onPressed: onNextPuzzle,
+                        child: const Text('Play again'),
+                      )
+                    else
+                      FilledButton(
+                        key: const Key('next_puzzle'),
+                        onPressed: onNextPuzzle,
+                        child: const Text('Play again'),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -400,4 +490,55 @@ class _PicturePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PicturePainter old) => old.artwork != artwork;
+}
+
+/// The card reward of a completed puzzle: a new card, or a note that it is
+/// already in the collection (CC-06).
+class _RewardBanner extends StatelessWidget {
+  const _RewardBanner({required this.reward});
+
+  final CompletionReward reward;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = reward.card;
+    final color = switch (card.rarity) {
+      CardRarity.common => Sunlit.primary,
+      CardRarity.rare => Sunlit.coral,
+      CardRarity.epic => Sunlit.lavender,
+    };
+    return Container(
+      key: const Key('reward'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: reward.isNew ? color.withValues(alpha: 0.15) : Sunlit.parchment,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color, width: 2),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            reward.isNew ? Icons.auto_awesome_rounded : Icons.style_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              reward.isNew
+                  ? 'New card! ${card.rarity.label} · '
+                        '${card.level.world.title} ${card.level.number}'
+                  : 'Card already in your collection',
+              key: const Key('reward_text'),
+              style: const TextStyle(
+                color: Sunlit.ink,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

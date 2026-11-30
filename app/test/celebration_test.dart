@@ -113,14 +113,16 @@ void main() {
       expect(h.state.showCompletion, isTrue);
     });
 
-    testWidgets('no coins, rewards or placeholder rewards are shown', (
-      tester,
-    ) async {
+    // Gameplay-completion sprint: the guaranteed card reward is shown
+    // (CC-03); coins are still not part of the game.
+    testWidgets('the card reward is shown; no coins', (tester) async {
       final h = await pumpPuzzle(tester);
       await h.solve();
       await h.settle(frames: 40);
       expect(find.byKey(const Key('completion')), findsOneWidget);
-      for (final word in ['coin', 'Coin', 'reward', 'Reward', '+']) {
+      expect(find.byKey(const Key('reward')), findsOneWidget);
+      expect(find.textContaining('New card!'), findsOneWidget);
+      for (final word in ['coin', 'Coin', '+']) {
         expect(find.textContaining(word), findsNothing, reason: word);
       }
       expect(find.byKey(const Key('completed_picture')), findsOneWidget);

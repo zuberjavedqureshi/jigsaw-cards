@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jigsaw_cards/artwork/artwork_registry.dart';
 import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
 import 'package:jigsaw_cards/game/praise/praise_rules.dart';
 import 'package:jigsaw_cards/progression/level.dart';
@@ -34,6 +35,11 @@ void main() {
     final seeds = SequenceSeedSource();
     final c = ProviderContainer(
       overrides: [
+        // Registry only (no temporary pictures): these tests cover the
+        // "not playable" guard, which the default resolver no longer hits
+        // since the gameplay-completion sprint (see
+        // gameplay_loop_test.dart for the temporary-picture default).
+        artworkSourceResolverProvider.overrideWithValue(artworkSourceForLevel),
         if (seed != null) initialSeedProvider.overrideWithValue(seed),
         puzzleSeedSourceProvider.overrideWithValue(seeds),
         if (initial != null) initialLevelProvider.overrideWithValue(initial),

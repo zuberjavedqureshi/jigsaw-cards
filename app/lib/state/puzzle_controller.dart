@@ -9,8 +9,11 @@ import '../artwork/artwork_registry.dart';
 import '../artwork/artwork_source.dart';
 import '../artwork/puzzle_artwork.dart';
 import '../artwork/raster_artwork.dart';
+import '../artwork/temporary_artwork.dart';
+import '../progression/cards.dart';
 import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
+import '../progression/progress.dart';
 import '../progression/progression_rules.dart';
 import 'puzzle_difficulty.dart';
 
@@ -28,12 +31,13 @@ final initialSeedProvider = Provider<int>((ref) {
       : firstPlaySeed(ref.watch(initialLevelProvider));
 });
 
-/// Looks up the picture source of a level. Normal play uses the registry
-/// ([artworkSourceForLevel]); the development artwork preview and tests
-/// override it. Read by the controller, so a level's tile slicing and its
+/// Looks up the picture source of a level. Normal play uses the registry,
+/// falling back to a clearly labelled temporary picture for levels without
+/// approved artwork ([playSourceForLevel], gameplay-completion sprint); the
+/// development artwork preview and tests override it. Read by the controller, so a level's tile slicing and its
 /// picture always come from the same source.
 final artworkSourceResolverProvider =
-    Provider<ArtworkSource? Function(LevelId)>((ref) => artworkSourceForLevel);
+    Provider<ArtworkSource? Function(LevelId)>((ref) => playSourceForLevel);
 
 /// Where the **current puzzle's** picture comes from (W4-R3). Known
 /// synchronously, without decoding anything.
@@ -123,6 +127,8 @@ class PuzzleState {
     this.swaps = 0,
     this.showCompletion = false,
     this.level = LevelId.first,
+    this.replay = false,
+    this.reward,
   });
 
   final int seed;
@@ -141,6 +147,12 @@ class PuzzleState {
   /// The level being played; kept by [PuzzleController.newPuzzle].
   final LevelId level;
 
+  /// True if [level] had already been completed when this play started.
+  final bool replay;
+
+  /// The reward of this puzzle, set when it is completed.
+  final CompletionReward? reward;
+
   /// Board difficulty of [level], from the level catalogue (the only
   /// source of the board size).
   PuzzleDifficulty get difficulty => levelConfigFor(level).difficulty;
@@ -153,6 +165,7 @@ class PuzzleState {
     PicturePuzzle? puzzle,
     int? swaps,
     bool? showCompletion,
+    CompletionReward? reward,
   }) => PuzzleState(
     seed: seed,
     round: round,
@@ -160,6 +173,8 @@ class PuzzleState {
     swaps: swaps ?? this.swaps,
     showCompletion: showCompletion ?? this.showCompletion,
     level: level,
+    replay: replay,
+    reward: reward ?? this.reward,
   );
 }
 
@@ -199,6 +214,7 @@ class PuzzleController extends Notifier<PuzzleState> {
     final outcome = state.puzzle.swap(from, to);
     if (outcome case TilesSwapped(:final puzzle)) {
       state = state.copyWith(puzzle: puzzle, swaps: state.swaps + 1);
+      _afterMove();
     }
     return outcome;
   }
@@ -210,12 +226,38 @@ class PuzzleController extends Notifier<PuzzleState> {
     final outcome = state.puzzle.moveGroup(from, to);
     if (outcome case GroupMoved(:final puzzle)) {
       state = state.copyWith(puzzle: puzzle, swaps: state.swaps + 1);
+      _afterMove();
     }
     return outcome;
   }
 
-  /// The completion animation finished. Rewards and progression attach
-  /// here later (not in this milestone).
+  ProgressNotifier get _progress => ref.read(progressProvider.notifier);
+
+  /// Saves the board after a move; on completion records the level as
+  /// completed (unlocking the next one) and awards its card. Progress is
+  /// saved before the celebration plays, so closing the app during it
+  /// loses nothing.
+  void _afterMove() {
+    if (state.isComplete) {
+      if (state.reward == null) {
+        state = state.copyWith(reward: _progress.complete(state.level));
+      }
+    } else {
+      _saveSnapshot();
+    }
+  }
+
+  void _saveSnapshot() => _progress.saveSnapshot(
+    state.level,
+    PuzzleSnapshot(
+      arrangement: state.puzzle.arrangement,
+      swaps: state.swaps,
+      seed: state.seed,
+      replay: state.replay,
+    ),
+  );
+
+  /// The completion animation finished (shows the completion card).
   void completionShown() {
     if (state.isComplete && !state.showCompletion) {
       state = state.copyWith(showCompletion: true);
@@ -241,11 +283,48 @@ class PuzzleController extends Notifier<PuzzleState> {
       round: state.round + 1,
       puzzle: puzzle,
       level: level,
+      replay: ref.read(progressProvider).isCompleted(level),
     );
+    _saveSnapshot();
   }
 
-  /// Starts [level] (entry point for future level selection; not called by
-  /// the UI yet). A first play uses the level's deterministic
+  /// Opens [level] from level selection: resumes its unfinished puzzle if
+  /// one was saved, otherwise starts it (a replay if it is completed).
+  void play(LevelId level) {
+    final saved = ref.read(progressProvider).inProgress[level];
+    if (saved != null && resume(level, saved)) return;
+    start(level, replay: ref.read(progressProvider).isCompleted(level));
+  }
+
+  /// Restores a saved unfinished puzzle. Returns false (and changes
+  /// nothing) if the snapshot does not fit the level's board.
+  bool resume(LevelId level, PuzzleSnapshot saved) {
+    final source = _sourceFor(level);
+    final grid = levelConfigFor(level).difficulty.grid;
+    if (saved.arrangement.length != grid.cellCount) return false;
+    final PicturePuzzle puzzle;
+    try {
+      puzzle = PicturePuzzle.fromArrangement(
+        grid,
+        _sourceSize(source),
+        saved.arrangement,
+      );
+    } on ArgumentError {
+      return false;
+    }
+    if (puzzle.isComplete) return false;
+    state = PuzzleState(
+      seed: saved.seed,
+      round: state.round + 1,
+      puzzle: puzzle,
+      swaps: saved.swaps,
+      level: level,
+      replay: saved.replay,
+    );
+    return true;
+  }
+
+  /// Starts [level] afresh. A first play uses the level's deterministic
   /// [firstPlaySeed]; a [replay] uses a fresh random seed. A level that is
   /// not playable throws [ArgumentError] before any seed is taken or any
   /// state changes.
@@ -259,7 +338,9 @@ class PuzzleController extends Notifier<PuzzleState> {
       round: state.round + 1,
       puzzle: _shuffle(seed, level),
       level: level,
+      replay: replay,
     );
+    _saveSnapshot();
   }
 }
 
