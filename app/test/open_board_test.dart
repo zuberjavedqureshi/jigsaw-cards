@@ -33,7 +33,7 @@ void main() {
     });
   });
 
-  group('frame geometry follows the unchanged layout', () {
+  group('frame geometry follows the layout', () {
     for (final size in const [Size(412, 915), Size(320, 568)]) {
       testWidgets('${size.width.toInt()}×${size.height.toInt()}: the bed is '
           'exactly the logical board; the outline adds 2 dp', (tester) async {
@@ -55,19 +55,19 @@ void main() {
           _closeRect(area.board.inflate(2)),
         );
         expect(frame.outlineRRect.tlRadiusX, style.cornerRadius);
-        // The visible edge is inside the layout's frame band: the margins
-        // to the screen edges only grow visually.
-        expect(
-          frame.outlineRRect.outerRect.left,
-          greaterThan(0),
-          reason: 'old band partly transparent now',
-        );
+        // Since 2026-11-30 the frame band is exactly the visible outline:
+        // no transparent padding around the board any more.
+        expect(frame.outlineRRect.outerRect.left, closeTo(0, 1e-3));
+        expect(frame.thickness, closeTo(style.outlineWidth, 1e-3));
       });
     }
   });
 
-  group('logical board unchanged (fixtures from W2)', () {
-    test('412 dp wide play area: board 344.43 dp, tiles 86.1 / 68.9 dp', () {
+  // Board size revised 2026-11-30 after device review (was 344.43 dp on a
+  // 412 dp play area and 266.0 dp on 320 dp; tiles 86.1 / 68.9 and
+  // 66.5 / 53.2 dp).
+  group('board size (revised 2026-11-30)', () {
+    test('412 dp wide play area: board 383.28 dp, tiles 95.8 / 76.7 dp', () {
       const play = Size(412, 795);
       final four = BoardLayout.compute(
         play,
@@ -79,15 +79,15 @@ void main() {
         GridSize(5, 5),
         const Size(1024, 1024),
       );
-      expect(four.board.width, closeTo(344.432, 1e-3));
-      expect(four.board.left, closeTo(33.784, 1e-3));
-      expect(four.cellWidth, closeTo(86.108, 1e-3));
-      expect(five.cellWidth, closeTo(68.886, 1e-3));
+      expect(four.board.width, closeTo(383.28, 1e-3));
+      expect(four.board.left, closeTo(14.36, 1e-3));
+      expect(four.cellWidth, closeTo(95.82, 1e-3));
+      expect(five.cellWidth, closeTo(76.656, 1e-3));
       expect(five.board, four.board);
-      expect(four.frameThickness, closeTo(9.064, 1e-3));
+      expect(four.frameThickness, closeTo(2, 1e-3));
     });
 
-    test('320 dp wide play area: board 266.0 dp, tiles 66.5 / 53.2 dp', () {
+    test('320 dp wide play area: board 296.0 dp, tiles 74.0 / 59.2 dp', () {
       const play = Size(320, 428);
       final four = BoardLayout.compute(
         play,
@@ -99,20 +99,20 @@ void main() {
         GridSize(5, 5),
         const Size(1024, 1024),
       );
-      expect(four.board.width, closeTo(266.0, 1e-3));
-      expect(four.cellWidth, closeTo(66.5, 1e-3));
-      expect(five.cellWidth, closeTo(53.2, 1e-3));
+      expect(four.board.width, closeTo(296.0, 1e-3));
+      expect(four.cellWidth, closeTo(74.0, 1e-3));
+      expect(five.cellWidth, closeTo(59.2, 1e-3));
     });
 
-    testWidgets('touch: the old frame band and the new transparent margin '
+    testWidgets('touch: the outline and the screen margin '
         'are not interactive; cells end exactly at the board edge', (
       tester,
     ) async {
       final h = await pumpPuzzle(tester);
       final a = h.game.area;
-      // Inside the (now transparent) band, between frame edge and outline.
-      final band = Offset(a.frame.left + 2, a.board.center.dy);
-      expect(a.cellAt(band), isNull);
+      // In the screen margin, outside the frame.
+      final margin = Offset(a.frame.left - 2, a.board.center.dy);
+      expect(a.cellAt(margin), isNull);
       // On the visible outline (1 dp outside the board): not a cell.
       expect(a.cellAt(Offset(a.board.left - 1, a.board.center.dy)), isNull);
       // 1 dp inside the board: the edge cell, as before.

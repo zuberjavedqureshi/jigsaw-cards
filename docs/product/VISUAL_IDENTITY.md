@@ -88,7 +88,7 @@
 
 - **Glow and sparkles:** a soft warm glow behind the word and eight small four-point sparkles (white and gold) that twinkle around it.
 - **Motion:** pops in from about 35% to 118% size, settles with a subtle bounce to 100%, holds, then fades (about 1.25 s in total). A message replaced by a stronger one fades out in about 0.16 s.
-- **Size and placement:** the font size is 8.5% of the board width (20–40 dp). The message is centred on the connected tiles (the board centre for Perfect!) and kept fully on screen; it is drawn above the tiles but never captures touches.
+- **Size and placement:** the font size is 7.6% of the board width (20–40 dp; 8.5% before the 2026-11-30 board enlargement, so the absolute size is unchanged on phones). The message is centred on the connected tiles (the board centre for Perfect!) and kept fully on screen; it is drawn above the tiles but never captures touches.
 - **Reduced motion:** with the system setting on, the message only fades in and out at full size, with no bounce or sparkles.
 
 ## 3. Mascot
@@ -108,7 +108,7 @@
 - Large touch targets for dragging pieces.
 - UI frames the artwork and does not compete with it.
 - Layout must adapt to different Android screen sizes and aspect ratios.
-- **[Confirmed, 2026-11-26] Board spacing (PRD GP-38):** 20–32 dp horizontal margin from the outer edge of the board frame to each screen edge, safe areas respected, balanced vertical spacing, and a maximum board width on large screens. The board never touches the screen edges. No bottom action bar is reserved until hint and preview actions exist.
+- **[Confirmed, 2026-11-26] Board spacing (PRD GP-38):** 20–32 dp horizontal margin from the outer edge of the board frame to each screen edge, safe areas respected, balanced vertical spacing, and a maximum board width on large screens. The board never touches the screen edges. No bottom action bar is reserved until hint and preview actions exist. *Revised and approved on device 2026-11-30: 10–16 dp margins, with the frame band reduced to the 2 dp outline, so the board is about 11 % larger on phones.*
 
 ## 6. Open Items
 

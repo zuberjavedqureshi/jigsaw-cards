@@ -96,13 +96,18 @@ class PraiseDirector extends Component {
     );
     final half = burst.halfExtent;
     burst.position = Vector2(
-      anchor.dx.clamp(area.left + half.width, area.right - half.width),
-      anchor.dy.clamp(area.top + half.height, area.bottom - half.height),
+      _keepInside(anchor.dx, area.left + half.width, area.right - half.width),
+      _keepInside(anchor.dy, area.top + half.height, area.bottom - half.height),
     );
     _current = burst;
     add(burst);
     return true;
   }
+
+  /// [v] clamped to [lo]–[hi]; the midpoint if the message is larger than
+  /// the area (never throws).
+  static double _keepInside(double v, double lo, double hi) =>
+      lo <= hi ? v.clamp(lo, hi) : (lo + hi) / 2;
 
   /// Removes every burst immediately (e.g. when the board is cleared).
   void clear() {

@@ -18,19 +18,29 @@ import 'package:puzzle_domain/puzzle_domain.dart';
 /// [maxFrameWidth] or limited by the available height; they are never below
 /// [minSideMargin]. The board keeps the source illustration's aspect ratio,
 /// so tiles are never stretched or clipped.
+///
+/// *Board sizing revised 2026-11-30 (device review): a square board is
+/// limited by the screen **width** on phones, so the width is used more
+/// fully. Side margins are 10–16 dp (were 20–32 dp), and the frame band is
+/// only the 2 dp visible outline (the W3 open board left a transparent band
+/// of 6–12 dp). This makes the board about 11 % larger on phones.*
 class BoardLayout {
   const BoardLayout._(this.frame, this.board, this.grid);
 
-  static const minSideMargin = 20.0;
-  static const maxSideMargin = 32.0;
-  static const sideMarginFraction = 0.06;
+  static const minSideMargin = 10.0;
+  static const maxSideMargin = 16.0;
+  static const sideMarginFraction = 0.03;
   static const minTopGap = 16.0;
   static const minBottomGap = 24.0;
   static const maxFrameWidth = 560.0;
 
-  /// Frame thickness for a frame of outer width [outerWidth].
-  static double frameThicknessFor(double outerWidth) =>
-      (outerWidth * 0.025).clamp(6.0, 12.0);
+  /// Width of the frame band around the board: exactly the visible outline
+  /// (`BoardStyle.outlineWidth`), with no transparent padding.
+  static const frameBand = 2.0;
+
+  /// Frame thickness for a frame of outer width [outerWidth]: always
+  /// [frameBand] (kept as a function so callers need not change).
+  static double frameThicknessFor(double outerWidth) => frameBand;
 
   /// Horizontal margin for a play area of [width].
   static double sideMarginFor(double width) =>

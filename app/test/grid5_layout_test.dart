@@ -27,7 +27,7 @@ void main() {
         final l = BoardLayout.compute(area, GridSize(n, n), square);
         // Inside the play area with the approved margins, centred.
         final left = l.frame.left, right = area.width - l.frame.right;
-        expect(left, greaterThanOrEqualTo(20 - 1e-6));
+        expect(left, greaterThanOrEqualTo(BoardLayout.minSideMargin - 1e-6));
         expect(left, closeTo(right, 1e-6));
         expect(l.frame.top, greaterThanOrEqualTo(16 - 1e-6));
         expect(l.frame.bottom, lessThanOrEqualTo(area.height - 24 + 1e-6));

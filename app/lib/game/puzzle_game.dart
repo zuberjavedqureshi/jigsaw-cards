@@ -373,7 +373,9 @@ class PuzzleGame extends FlameGame
       p,
       bounds.center,
       (Offset.zero & size.toSize()).deflate(6),
-      fontSize: (area.board.width * 0.085).clamp(20.0, 40.0),
+      // 7.6 % of the board keeps praise at its approved size after the
+      // 2026-11-30 board enlargement (it was 8.5 % of the smaller board).
+      fontSize: (area.board.width * 0.076).clamp(20.0, 40.0),
     );
   }
 
