@@ -2,7 +2,9 @@
 /// [levelsPerWorld] levels. Adding a world is a data change: a new value
 /// here plus its Hard levels in the level catalogue.
 enum WorldId {
-  sunnyMeadows('sunnyMeadows', 'Sunny Meadows', 1000),
+  // Displayed as Wanderwick (approved 2026-11-30); the key is unchanged
+  // for saved progress and level keys.
+  sunnyMeadows('sunnyMeadows', 'Wanderwick', 1000),
   enchantedForest('enchantedForest', 'Enchanted Forest', 2000),
   fantasyKingdom('fantasyKingdom', 'Fantasy Kingdom', 3000),
   oceanKingdom('oceanKingdom', 'Ocean Kingdom', 4000),

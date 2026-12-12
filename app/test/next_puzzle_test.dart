@@ -30,6 +30,9 @@ void main() {
       final source = _ListSeedSource([777]);
       final c = ProviderContainer(
         overrides: [
+          artworkSourceResolverProvider.overrideWithValue(
+            codeDrawnPlayResolver,
+          ),
           initialSeedProvider.overrideWithValue(42),
           puzzleSeedSourceProvider.overrideWithValue(source),
         ],
@@ -51,6 +54,9 @@ void main() {
       final source = _ListSeedSource([42, 4242]);
       final c = ProviderContainer(
         overrides: [
+          artworkSourceResolverProvider.overrideWithValue(
+            codeDrawnPlayResolver,
+          ),
           initialSeedProvider.overrideWithValue(42),
           puzzleSeedSourceProvider.overrideWithValue(source),
         ],

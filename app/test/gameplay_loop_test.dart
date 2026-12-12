@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jigsaw_cards/artwork/artwork_source.dart';
-import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
 import 'package:jigsaw_cards/artwork/temporary_artwork.dart';
 import 'package:jigsaw_cards/main.dart';
 import 'package:jigsaw_cards/progression/cards.dart';
@@ -27,6 +26,7 @@ final l4 = LevelId(WorldId.sunnyMeadows, 4);
   final s = store ?? MemoryProgressStore();
   final c = ProviderContainer(
     overrides: [
+      artworkSourceResolverProvider.overrideWithValue(codeDrawnPlayResolver),
       progressStoreProvider.overrideWithValue(s),
       puzzleSeedSourceProvider.overrideWithValue(SequenceSeedSource()),
     ],
@@ -53,18 +53,21 @@ void solve(ProviderContainer c) {
 void main() {
   group('temporary pictures', () {
     test('levels without approved art get a labelled temporary picture', () {
-      final src = playSourceForLevel(l2);
+      // Level 11 (Enchanted Forest 1); Wanderwick 1–10 have art since W4-R5.
+      final l11 = LevelId(WorldId.enchantedForest, 1);
+      final src = playSourceForLevel(l11);
       expect(src, isA<CodeDrawnSource>());
       final art = (src as CodeDrawnSource).artwork;
       expect(art, isA<TemporaryLevelArtwork>());
       expect(art.title, startsWith(TemporaryLevelArtwork.titlePrefix));
-      expect(usesTemporaryArtwork(l2), isTrue);
+      expect(usesTemporaryArtwork(l11), isTrue);
     });
 
-    test('level 1 keeps its registered picture', () {
-      final src = playSourceForLevel(l1) as CodeDrawnSource;
-      expect(src.artwork, isA<PlaceholderDaytimeArtwork>());
-      expect(usesTemporaryArtwork(l1), isFalse);
+    test('levels with registered art use it (Wanderwick, W4-R5)', () {
+      for (final l in [l1, l2, l4]) {
+        expect(playSourceForLevel(l), isA<RasterAssetSource>());
+        expect(usesTemporaryArtwork(l), isFalse);
+      }
     });
 
     testWidgets('a temporary picture gives distinct 5×5 tiles', (t) async {

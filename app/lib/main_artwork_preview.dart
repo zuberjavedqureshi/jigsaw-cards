@@ -1,5 +1,6 @@
 // DEVELOPMENT ONLY (W4-R3, decision D1). Entry point of the artwork preview
-// build, which bundles the four approved W4-R2 prototype pictures:
+// build. Since W4-R5 it shows the ten production Wanderwick pictures (the
+// same files normal play uses; the flavor bundles no artwork of its own):
 //
 //   flutter build apk --flavor artworkPreview -t lib/main_artwork_preview.dart
 //
@@ -15,7 +16,9 @@ import 'package:material_ui/material_ui.dart';
 import 'artwork/artwork_source.dart';
 import 'artwork/prototype_artwork.dart';
 import 'artwork/raster_artwork.dart';
+import 'artwork/temporary_artwork.dart';
 import 'progression/level.dart';
+import 'progression/level_catalogue.dart';
 import 'progression/world.dart';
 import 'state/puzzle_controller.dart';
 import 'ui/puzzle_screen.dart';
@@ -120,11 +123,48 @@ class _PreviewHomeState extends State<_PreviewHome> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'Development build. Four approved W4-R2 prototype pictures '
-          '(AI-generated, WebP q90, 1254 × 1254). Not part of normal play.',
+          'Development build for device review. The ten Wanderwick '
+          'pictures used in normal play (AI-generated, WebP q90, '
+          '1254 × 1254), integrated for final review.',
           style: TextStyle(color: Sunlit.ink),
         ),
         const SizedBox(height: 12),
+        const Text(
+          'Wanderwick · levels 1–10 (catalogue board size)',
+          style: TextStyle(
+            color: Sunlit.ink,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 6),
+        for (final MapEntry(key: level, value: s)
+            in wanderwickPreviewLevels.entries)
+          Card(
+            child: ListTile(
+              key: Key('level_${level.number}'),
+              title: Text(
+                'Level ${level.number} · ${s.title}',
+                style: const TextStyle(color: Sunlit.ink),
+              ),
+              subtitle: Text(() {
+                final d = levelConfigFor(level).difficulty;
+                return '${d.label} ${d.size}×${d.size}';
+              }()),
+              trailing: const Icon(Icons.play_arrow_rounded),
+              onTap: () => _open(s, level),
+            ),
+          ),
+        const SizedBox(height: 16),
+        const Text(
+          'Every picture at both sizes',
+          style: TextStyle(
+            color: Sunlit.ink,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 6),
         for (final s in prototypeArtwork)
           Card(
             child: Padding(
@@ -202,8 +242,14 @@ class _PreviewPuzzleState extends State<_PreviewPuzzle> {
   late final ProviderContainer _container = ProviderContainer(
     overrides: [
       initialLevelProvider.overrideWithValue(widget.level),
+      // The opened picture for its level; other levels use their normal
+      // pictures (Wanderwick) or labelled temporary pictures (later
+      // locations), as in normal play, so Next level works.
       artworkSourceResolverProvider.overrideWithValue(
-        (l) => l == widget.level ? widget.source : null,
+        (l) => l == widget.level
+            ? widget.source
+            : wanderwickPreviewLevels[l] ??
+                  CodeDrawnSource(TemporaryLevelArtwork(l)),
       ),
     ],
   );

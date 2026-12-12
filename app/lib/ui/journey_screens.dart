@@ -463,24 +463,49 @@ class _LevelTile extends ConsumerWidget {
   }
 }
 
-/// A small picture of [level]'s artwork (code-drawn pictures only; raster
-/// pictures show a picture icon to avoid decoding many images here).
+/// A small picture of [level]'s artwork. Raster pictures (W4-R5) are
+/// decoded at thumbnail size only ([thumbnailDecodeWidth] pixels wide), so a
+/// screen of thumbnails stays light on memory; the full picture is decoded
+/// only when the puzzle starts.
 class ArtworkThumbnail extends ConsumerWidget {
   const ArtworkThumbnail({super.key, required this.level});
 
   final LevelId level;
 
+  /// Decode width of raster thumbnails, in pixels.
+  static const thumbnailDecodeWidth = 256;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final source = ref.watch(artworkSourceResolverProvider)(level);
-    if (source case CodeDrawnSource(:final artwork)) {
-      return CustomPaint(painter: _ThumbPainter(artwork));
-    }
-    return const ColoredBox(
-      color: Sunlit.boardBed,
-      child: Center(child: Icon(Icons.image_rounded, color: Sunlit.deepTeal)),
-    );
+    return switch (source) {
+      CodeDrawnSource(:final artwork) => CustomPaint(
+        painter: _ThumbPainter(artwork),
+      ),
+      RasterAssetSource(:final assetPath) => Image.asset(
+        assetPath,
+        key: Key('thumb_${level.key}'),
+        cacheWidth: thumbnailDecodeWidth,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        // Never substitute another picture; show a neutral tile instead.
+        errorBuilder: (_, _, _) => const _ThumbPlaceholder(),
+        frameBuilder: (_, child, frame, sync) =>
+            frame == null && !sync ? const _ThumbPlaceholder() : child,
+      ),
+      null => const _ThumbPlaceholder(),
+    };
   }
+}
+
+class _ThumbPlaceholder extends StatelessWidget {
+  const _ThumbPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+    color: Sunlit.boardBed,
+    child: Center(child: Icon(Icons.image_rounded, color: Sunlit.deepTeal)),
+  );
 }
 
 class _ThumbPainter extends CustomPainter {

@@ -1,37 +1,29 @@
-import 'dart:ui';
-
+import '../progression/level.dart';
+import '../progression/level_catalogue.dart';
+import '../progression/world.dart';
+import 'artwork_registry.dart';
 import 'artwork_source.dart';
 
-/// The four approved W4-R2 prototype candidates (PRD VI-07,
-/// ARTWORK_GUIDELINES §6), as WebP q90 at native 1254 × 1254.
+/// Pictures shown by the development-only artwork preview
+/// (`lib/main_artwork_preview.dart`, `artworkPreview` flavor).
 ///
-/// **Development only.** Bundled only in the `artworkPreview` build flavor
-/// (see `app/pubspec.yaml`) and used only by `lib/main_artwork_preview.dart`.
-/// Nothing in normal play imports this file, and none of these pictures is
-/// assigned to a level (W4-R3 decision D5).
-const prototypeArtwork = <RasterAssetSource>[
-  RasterAssetSource(
-    assetId: 'final-01-fishing-harbour',
-    assetPath: 'assets/artwork/prototype/final-01-fishing-harbour.webp',
-    title: 'Fishing Harbour',
-    pixelSize: Size(1254, 1254),
-  ),
-  RasterAssetSource(
-    assetId: 'final-02-steam-train-gorge',
-    assetPath: 'assets/artwork/prototype/final-02-steam-train-gorge.webp',
-    title: 'Steam Train Gorge',
-    pixelSize: Size(1254, 1254),
-  ),
-  RasterAssetSource(
-    assetId: 'final-03-fruit-market',
-    assetPath: 'assets/artwork/prototype/final-03-fruit-market.webp',
-    title: 'Fruit Market',
-    pixelSize: Size(1254, 1254),
-  ),
-  RasterAssetSource(
-    assetId: 'final-04-red-panda-autumn',
-    assetPath: 'assets/artwork/prototype/final-04-red-panda-autumn.webp',
-    title: 'Red Panda Autumn',
-    pixelSize: Size(1254, 1254),
-  ),
-];
+/// Since W4-R5 the preview has **no artwork of its own**: it reads the ten
+/// production Wanderwick pictures (`assets/artwork/sunnyMeadows/`), the same
+/// files normal play uses, so what is reviewed is exactly what ships. The
+/// earlier preview-only copies were removed after they were verified
+/// byte-identical to the production files.
+///
+/// Wanderwick levels 1–10 (internal key `sunnyMeadows`) and their pictures,
+/// in level order, taken from the production registry.
+final Map<LevelId, RasterAssetSource> wanderwickPreviewLevels = {
+  for (var n = 1; n <= levelsPerWorld; n++)
+    LevelId(WorldId.sunnyMeadows, n):
+        rasterArtworkRegistry[levelConfigFor(LevelId(WorldId.sunnyMeadows, n))
+            .artworkId]!,
+};
+
+/// Every preview picture, in level order (for the "both sizes" list and the
+/// load-time measurement).
+final List<RasterAssetSource> prototypeArtwork = List.unmodifiable(
+  wanderwickPreviewLevels.values,
+);

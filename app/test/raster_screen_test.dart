@@ -47,7 +47,7 @@ class FakeLoader {
   }
 }
 
-final _fruit = prototypeArtwork[2];
+final _fruit = prototypeArtwork[0]; // Wanderwick level 1
 final _hard = LevelId(WorldId.sunnyMeadows, 4);
 
 /// The real puzzle screen on [level] showing [_fruit] (a raster picture).
@@ -112,7 +112,7 @@ void main() {
     final h = await pumpRaster(tester, loader, waitForIntro: false);
     expect(find.byKey(const Key('artwork_loading')), findsOneWidget);
     expect(gameFinder, findsNothing, reason: 'no puzzle before the picture');
-    expect(find.text('Sunny Meadows'), findsOneWidget, reason: 'header');
+    expect(find.text('Wanderwick'), findsOneWidget, reason: 'header');
     loader.gate!.complete();
     await h.settle(frames: 2);
     expect(find.byKey(const Key('artwork_loading')), findsNothing);

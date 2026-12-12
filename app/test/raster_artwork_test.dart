@@ -45,7 +45,7 @@ Future<ui.Image> _render(
 }
 
 void main() {
-  final fruit = prototypeArtwork[2];
+  final fruit = prototypeArtwork[0]; // Wanderwick level 1
 
   group('loadRasterArtwork', () {
     testWidgets('decodes a bundled WebP at its native size', (tester) async {
@@ -99,8 +99,8 @@ void main() {
 
     testWidgets('a picture of an unexpected size is rejected', (tester) async {
       const wrong = RasterAssetSource(
-        assetId: 'final-03-fruit-market',
-        assetPath: 'assets/artwork/prototype/final-03-fruit-market.webp',
+        assetId: 'sunnyMeadows-01',
+        assetPath: 'assets/artwork/sunnyMeadows/sunnyMeadows-01.webp',
         title: 'Fruit Market',
         pixelSize: ui.Size(1024, 1024),
       );

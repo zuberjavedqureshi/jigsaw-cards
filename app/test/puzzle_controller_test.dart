@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'puzzle_test_harness.dart';
+
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
@@ -8,6 +11,7 @@ void main() {
     var i = 0;
     final c = ProviderContainer(
       overrides: [
+        artworkSourceResolverProvider.overrideWithValue(codeDrawnPlayResolver),
         initialSeedProvider.overrideWithValue(seed),
         puzzleSeedSourceProvider.overrideWithValue(
           _ListSeedSource(() => nextSeeds[i++ % nextSeeds.length]),

@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:jigsaw_cards/artwork/artwork_registry.dart';
 import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
 import 'package:jigsaw_cards/game/praise/praise_rules.dart';
 import 'package:jigsaw_cards/progression/level.dart';
@@ -35,11 +34,13 @@ void main() {
     final seeds = SequenceSeedSource();
     final c = ProviderContainer(
       overrides: [
-        // Registry only (no temporary pictures): these tests cover the
-        // "not playable" guard, which the default resolver no longer hits
-        // since the gameplay-completion sprint (see
-        // gameplay_loop_test.dart for the temporary-picture default).
-        artworkSourceResolverProvider.overrideWithValue(artworkSourceForLevel),
+        // The pre-W4-R5 registry (Sunny Castle at level 1 only): these tests
+        // cover the M3.4 level foundation and the "not playable" guard,
+        // which normal play no longer hits (temporary pictures since the
+        // gameplay sprint; raster Wanderwick pictures since W4-R5).
+        artworkSourceResolverProvider.overrideWithValue(
+          sunnyCastleOnlyResolver,
+        ),
         if (seed != null) initialSeedProvider.overrideWithValue(seed),
         puzzleSeedSourceProvider.overrideWithValue(seeds),
         if (initial != null) initialLevelProvider.overrideWithValue(initial),
@@ -236,7 +237,7 @@ void main() {
     testWidgets('header names the world; 16 tiles; M3.3 starting group and '
         'Nice! praise', (tester) async {
       final h = await pumpPuzzle(tester, seed: 1000);
-      expect(find.text('Sunny Meadows'), findsOneWidget);
+      expect(find.text('Wanderwick'), findsOneWidget);
       expect(h.state.level, LevelId.first);
       expect(h.game.tiles, hasLength(16));
       expect(h.game.artwork.title, 'Sunny Castle');
@@ -268,7 +269,7 @@ void main() {
       expect(h.puzzle.grid, normalGrid);
       expect(h.game.tiles, hasLength(16));
       expect(h.game.artwork.title, 'Sunny Castle');
-      expect(find.text('Sunny Meadows'), findsOneWidget);
+      expect(find.text('Wanderwick'), findsOneWidget);
     });
   });
 }

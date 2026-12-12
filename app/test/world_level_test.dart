@@ -17,7 +17,7 @@ void main() {
       expect(
         [for (final w in WorldId.values) w.title],
         [
-          'Sunny Meadows',
+          'Wanderwick', // display name since W4-R5; key stays sunnyMeadows
           'Enchanted Forest',
           'Fantasy Kingdom',
           'Ocean Kingdom',

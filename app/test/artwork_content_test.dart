@@ -39,15 +39,13 @@ List<double> _thumb(Uint8List rgba, int width, ui.Rect r) {
 }
 
 void main() {
-  test('the prototype pictures are declared for the preview flavor only', () {
+  // W4-R5: the Wanderwick pictures are bundled in every flavor; the preview
+  // flavor has no artwork of its own (no duplicate copies).
+  test('the Wanderwick pictures are declared for all flavors', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('default-flavor: production'));
-    final i = pubspec.indexOf('- path: assets/artwork/prototype/');
-    expect(i, greaterThan(0));
-    expect(
-      pubspec.substring(i),
-      matches(RegExp(r'flavors:\s*\n\s*- artworkPreview')),
-    );
+    expect(pubspec, contains('\n    - assets/artwork/sunnyMeadows/\n'));
+    expect(pubspec, isNot(contains('assets/artwork/prototype/')));
   });
 
   test('ids, paths and files are unique and present', () {

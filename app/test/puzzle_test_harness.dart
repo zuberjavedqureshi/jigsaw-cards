@@ -1,7 +1,11 @@
 import 'package:flame/game.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jigsaw_cards/artwork/artwork_source.dart';
+import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
+import 'package:jigsaw_cards/artwork/temporary_artwork.dart';
 import 'package:jigsaw_cards/game/praise/praise_rules.dart';
+import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/game/puzzle_game.dart';
 import 'package:jigsaw_cards/state/praise_settings.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
@@ -10,6 +14,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 const testSeed = 42;
+
+/// Engine and screen tests run on the code-drawn Sunny Castle at level 1
+/// (the picture they were written for) and labelled temporary pictures
+/// elsewhere. Since W4-R5 normal play uses raster pictures for Wanderwick
+/// levels 1–10, whose real decoding does not run on the test clock; the
+/// raster path has its own tests (raster_screen_test.dart, the W4-R5 tests).
+ArtworkSource codeDrawnPlayResolver(LevelId level) => level == LevelId.first
+    ? const CodeDrawnSource(PlaceholderDaytimeArtwork())
+    : CodeDrawnSource(TemporaryLevelArtwork(level));
+
+/// The pre-W4-R5 registry: only level 1 (Sunny Castle) has a picture. Used
+/// by tests of the "not playable" guard.
+ArtworkSource? sunnyCastleOnlyResolver(LevelId level) => level == LevelId.first
+    ? const CodeDrawnSource(PlaceholderDaytimeArtwork())
+    : null;
 
 /// Deterministic seeds for new puzzles: 1000, 1001, … (counts calls).
 class SequenceSeedSource implements PuzzleSeedSource {
@@ -130,6 +149,7 @@ Future<Harness> pumpPuzzle(
   final seeds = SequenceSeedSource();
   final container = ProviderContainer(
     overrides: [
+      artworkSourceResolverProvider.overrideWithValue(codeDrawnPlayResolver),
       initialSeedProvider.overrideWithValue(seed),
       puzzleSeedSourceProvider.overrideWithValue(seeds),
       if (praiseRules != null)

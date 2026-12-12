@@ -1,22 +1,51 @@
+import 'dart:ui';
+
 import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
+import '../progression/world.dart';
 import 'artwork_source.dart';
 import 'puzzle_artwork.dart';
 
-/// Pictures that actually exist, by id. Only Sunny Meadows level 1 has a
-/// picture so far (the approved Sunny Castle placeholder, unchanged). Other
-/// levels get theirs in later content milestones; missing pictures are
-/// never substituted.
-final Map<ArtworkId, PuzzleArtwork> artworkRegistry = Map.unmodifiable({
-  ArtworkId(LevelId.first.key): const PlaceholderDaytimeArtwork(),
-});
+/// Code-drawn pictures registered for levels, by id. **Empty since W4-R5:**
+/// Wanderwick level 1 now uses its raster picture (Fruit Market). The
+/// approved Sunny Castle placeholder ([PlaceholderDaytimeArtwork]) is kept,
+/// unregistered, for tests and as a fallback. Levels without a registered
+/// picture use their labelled temporary picture (`playSourceForLevel`).
+final Map<ArtworkId, PuzzleArtwork> artworkRegistry = Map.unmodifiable(
+  <ArtworkId, PuzzleArtwork>{},
+);
 
-/// Bundled raster pictures registered for levels (W4-R3, PRD VI-11).
-/// **Empty on purpose:** no raster picture is assigned to a level yet (W4-R3
-/// decision D5). The approved W4-R2 candidates are reachable only from the
-/// development entry point `lib/main_artwork_preview.dart`.
-final Map<ArtworkId, RasterAssetSource> rasterArtworkRegistry =
-    Map.unmodifiable(<ArtworkId, RasterAssetSource>{});
+/// The Wanderwick pictures (W4-R5, 2026-12-01): WebP q90, 1254 × 1254, in
+/// `assets/artwork/sunnyMeadows/`, each file named after its level key.
+/// Titles by level number. Approved for production 2026-12-12; provenance in
+/// `artwork/provenance/sunnyMeadows-NN.md`.
+const wanderwickPictureTitles = <int, String>{
+  1: 'Fruit Market',
+  2: 'Coral Reef Guardian',
+  3: "The Toymaker's Shelf",
+  4: 'Fishing Harbour',
+  5: 'Red Panda Autumn',
+  6: 'The Flower Courier',
+  7: 'Steam Train Gorge',
+  8: 'Puffin Clifftop',
+  9: 'Balloon Morning',
+  10: 'Lantern Treehouse Village',
+};
+
+/// Bundled raster pictures registered for levels (W4-R3, PRD VI-11), keyed
+/// by artwork id (= level key). Since W4-R5: the ten Wanderwick levels.
+final Map<ArtworkId, RasterAssetSource>
+rasterArtworkRegistry = Map.unmodifiable({
+  for (final MapEntry(key: n, value: title) in wanderwickPictureTitles.entries)
+    levelConfigFor(LevelId(WorldId.sunnyMeadows, n))
+        .artworkId: RasterAssetSource(
+      assetId: LevelId(WorldId.sunnyMeadows, n).key,
+      assetPath:
+          'assets/artwork/sunnyMeadows/${LevelId(WorldId.sunnyMeadows, n).key}.webp',
+      title: title,
+      pixelSize: const Size(1254, 1254),
+    ),
+});
 
 /// The code-drawn picture registered under [id], or null.
 PuzzleArtwork? artworkFor(ArtworkId id) => artworkRegistry[id];

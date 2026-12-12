@@ -35,5 +35,5 @@ Puzzle pictures were drawn only in code (`PuzzleArtwork.paint`). W4-R2 approved 
 - **Build commands:**
   - Production: `flutter build apk` (unchanged; output files now carry the `production` flavor name).
   - Preview: `flutter build apk --flavor artworkPreview -t lib/main_artwork_preview.dart`.
-- **Not decided yet:** registering a raster picture for a level (D5). It's a data change in `rasterArtworkRegistry` plus a separate approval.
+- **D5 resolved in W4-R5 (2026-12-01, approved plan):** the ten Wanderwick pictures are registered in `rasterArtworkRegistry` (`assets/artwork/sunnyMeadows/sunnyMeadows-NN.webp`, all flavors); Sunny Castle is unregistered from level 1 but kept. The preview flavor no longer bundles its own copies; it reads the production files. Levels 11–50 use labelled temporary pictures. The ten pictures were approved for production by the product owner on 2026-12-12 after device testing of the production APK.
 - **Follow-up:** no cold-load target is set yet (D2: measure first). `FilterQuality.high` is unchanged; the device review approved the implementation as built.
