@@ -1,27 +1,61 @@
 import '../state/puzzle_difficulty.dart';
 
+/// The fewest single-tile swaps that solve a board: tiles minus the
+/// cycles of the arrangement (`arrangement[cell] = tileId`). Pure and
+/// deterministic, so a board's star targets follow from its seed (W5-P4).
+int minimumSwaps(List<int> arrangement) {
+  final seen = List<bool>.filled(arrangement.length, false);
+  var cycles = 0;
+  for (var i = 0; i < arrangement.length; i++) {
+    if (seen[i]) continue;
+    cycles++;
+    for (var j = i; !seen[j]; j = arrangement[j]) {
+      seen[j] = true;
+    }
+  }
+  return arrangement.length - cycles;
+}
+
 /// Stars, score and coins for a completed puzzle (W5-P2).
 ///
-/// **Calibration (provisional, needs real-player validation).** Thresholds
-/// are move counts per board size, not the mathematical minimum: one group
-/// move can place several tiles, so the minimum is not a fair target. They
-/// were set with a simulated player using the real group-move rules on
-/// 600 shuffles per size: a careful player (about 1 mistaken move in 5)
-/// earns 3 stars on about 3 of 4 boards; almost everyone earns 2 stars.
+/// **Star targets per board (W5-P4).** Each board's targets follow from its
+/// starting board's [minimumSwaps], with a margin per size: Normal 3 stars
+/// at min + 4 moves and 2 stars at min + 12; Hard min + 7 and min + 19.
+/// So every board is equally fair, however lucky its shuffle. Without a
+/// board minimum the typical one is used (Normal 12, Hard 21: the old
+/// fixed targets 16/24 and 28/40). Time plays no part.
 class ScoringRules {
   const ScoringRules();
 
-  /// Moves for 3 stars: Normal 16, Hard 28.
-  int threeStarMoves(PuzzleDifficulty d) => switch (d) {
-    PuzzleDifficulty.normal => 16,
-    PuzzleDifficulty.hard => 28,
+  /// Typical starting-board minimum, used when none is given.
+  int typicalMinimumSwaps(PuzzleDifficulty d) => switch (d) {
+    PuzzleDifficulty.normal => 12,
+    PuzzleDifficulty.hard => 21,
   };
 
-  /// Moves for 2 stars: Normal 24, Hard 40. Completing always gives 1.
-  int twoStarMoves(PuzzleDifficulty d) => switch (d) {
-    PuzzleDifficulty.normal => 24,
-    PuzzleDifficulty.hard => 40,
+  /// Extra moves over the board minimum still worth 3 stars.
+  int threeStarMargin(PuzzleDifficulty d) => switch (d) {
+    PuzzleDifficulty.normal => 4,
+    PuzzleDifficulty.hard => 7,
   };
+
+  /// Extra moves over the board minimum still worth 2 stars.
+  int twoStarMargin(PuzzleDifficulty d) => switch (d) {
+    PuzzleDifficulty.normal => 12,
+    PuzzleDifficulty.hard => 19,
+  };
+
+  int _min(PuzzleDifficulty d, int? minSwaps) =>
+      minSwaps ?? typicalMinimumSwaps(d);
+
+  /// Moves for 3 stars on a board whose minimum is [minSwaps].
+  int threeStarMoves(PuzzleDifficulty d, {int? minSwaps}) =>
+      _min(d, minSwaps) + threeStarMargin(d);
+
+  /// Moves for 2 stars on a board whose minimum is [minSwaps]. Completing
+  /// always gives 1.
+  int twoStarMoves(PuzzleDifficulty d, {int? minSwaps}) =>
+      _min(d, minSwaps) + twoStarMargin(d);
 
   /// Points for completing: Normal 1,000, Hard 1,500.
   int completionPoints(PuzzleDifficulty d) => switch (d) {
@@ -38,21 +72,28 @@ class ScoringRules {
     PuzzleDifficulty.hard => 100,
   };
 
-  /// Coins per star on a level's first completion. Replays pay no coins
-  /// at all (W5-P3), so a level's total is capped (no farming).
+  /// Coins per star above the level's best: on the first completion for
+  /// every star, on a replay only for stars that beat the best (none
+  /// otherwise). So a level's coins total its first-completion amount plus
+  /// 10 per best star, however it was reached (no farming).
   static const coinsPerNewStar = 10;
 
-  int stars(PuzzleDifficulty d, int moves) => moves <= threeStarMoves(d)
+  int stars(PuzzleDifficulty d, int moves, {int? minSwaps}) =>
+      moves <= threeStarMoves(d, minSwaps: minSwaps)
       ? 3
-      : moves <= twoStarMoves(d)
+      : moves <= twoStarMoves(d, minSwaps: minSwaps)
       ? 2
       : 1;
 
-  int movesSaved(PuzzleDifficulty d, int moves) =>
-      (twoStarMoves(d) - moves).clamp(0, twoStarMoves(d));
+  /// Moves saved below the board's 2-star target.
+  int movesSaved(PuzzleDifficulty d, int moves, {int? minSwaps}) {
+    final two = twoStarMoves(d, minSwaps: minSwaps);
+    return (two - moves).clamp(0, two);
+  }
 
-  int score(PuzzleDifficulty d, int moves) =>
-      completionPoints(d) + pointsPerMoveSaved * movesSaved(d, moves);
+  int score(PuzzleDifficulty d, int moves, {int? minSwaps}) =>
+      completionPoints(d) +
+      pointsPerMoveSaved * movesSaved(d, moves, minSwaps: minSwaps);
 
   /// Most coins one level can ever pay (first completion + 3 stars).
   int maxCoins(PuzzleDifficulty d) =>

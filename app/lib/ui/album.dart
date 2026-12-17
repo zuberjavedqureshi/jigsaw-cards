@@ -114,6 +114,7 @@ class AlbumPage extends StatelessWidget {
       key: Key('album_slot_${level.key}'),
       level: level,
       state: state,
+      stars: progress.starsOf(level),
       onTap: switch (state) {
         AlbumSlotState.collected when onOpenCard != null => () => onOpenCard!(
           card,
@@ -132,11 +133,15 @@ class AlbumSlot extends StatelessWidget {
     super.key,
     required this.level,
     required this.state,
+    this.stars = 0,
     this.onTap,
   });
 
   final LevelId level;
   final AlbumSlotState state;
+
+  /// The level's best stars, shown on a collected card (W5-P4).
+  final int stars;
   final VoidCallback? onTap;
 
   @override
@@ -146,14 +151,14 @@ class AlbumSlot extends StatelessWidget {
     final label = switch (state) {
       AlbumSlotState.collected =>
         'Level ${level.number}, ${card.name}, ${card.rarity.label} card, '
-            'in your album',
+            '$stars of 3 stars, in your album',
       AlbumSlotState.next =>
         'Level ${level.number}, ${hard ? 'Hard' : 'Normal'}, next to play',
       AlbumSlotState.locked =>
         'Level ${level.number}, ${hard ? 'Hard' : 'Normal'}, not collected yet',
     };
     final body = switch (state) {
-      AlbumSlotState.collected => _Face(level: level, card: card),
+      AlbumSlotState.collected => _Face(level: level, card: card, stars: stars),
       _ => _Back(
         number: level.number,
         hard: hard,
@@ -174,12 +179,14 @@ class AlbumSlot extends StatelessWidget {
 }
 
 /// A collected card: cream card-stock border, the rarity's edge colour,
-/// the picture and its level number.
+/// the picture, its level number and its best stars (W5-P4: gold for
+/// earned, outlines for the rest). A 3-star card has a subtle gold sheen.
 class _Face extends StatelessWidget {
-  const _Face({required this.level, required this.card});
+  const _Face({required this.level, required this.card, required this.stars});
 
   final LevelId level;
   final CollectibleCard card;
+  final int stars;
 
   @override
   Widget build(BuildContext context) {
@@ -191,15 +198,22 @@ class _Face extends StatelessWidget {
         return Container(
           key: const Key('album_face'),
           decoration: BoxDecoration(
-            color: Sunlit.cream,
+            // A 3-star card's stock is warm gold (W5-P4 sheen).
+            color: stars >= 3 ? const Color(0xFFFFE08A) : Sunlit.cream,
             borderRadius: BorderRadius.circular(r),
             border: Border.all(color: edge, width: 2),
-            boxShadow: const [
-              BoxShadow(
+            boxShadow: [
+              const BoxShadow(
                 color: Color(0x66141B3E),
                 blurRadius: 6,
                 offset: Offset(0, 3),
               ),
+              if (stars >= 3)
+                BoxShadow(
+                  color: Sunlit.gold.withValues(alpha: 0.7),
+                  blurRadius: 9,
+                  spreadRadius: 0.5,
+                ),
             ],
           ),
           padding: EdgeInsets.all(math.max(2.5, w * 0.06)),
@@ -209,10 +223,49 @@ class _Face extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 ArtworkThumbnail(level: level),
+                if (stars >= 3)
+                  const IgnorePointer(
+                    child: DecoratedBox(
+                      key: Key('album_sheen'),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          stops: [0.2, 0.42, 0.64],
+                          colors: [
+                            Color(0x00FFD35A),
+                            Color(0x80FFF0B8),
+                            Color(0x00FFD35A),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   left: 3,
                   bottom: 3,
                   child: _NumberPlate(number: level.number, size: w * 0.3),
+                ),
+                Positioned(
+                  top: 2,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: Container(
+                      key: const Key('album_card_stars'),
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0x99141B3E),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: StarRow(
+                        filled: stars,
+                        size: math.max(9, w * 0.2),
+                        empty: Sunlit.cream,
+                        outline: true,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

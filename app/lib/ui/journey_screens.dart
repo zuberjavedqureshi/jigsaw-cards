@@ -10,6 +10,7 @@ import '../progression/cards.dart';
 import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
 import '../progression/progress.dart';
+import '../progression/progression_rules.dart';
 import '../progression/world.dart';
 import '../state/puzzle_controller.dart';
 import '../state/puzzle_difficulty.dart';
@@ -345,6 +346,10 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
+                      if (nextWorldOf(world) case final upcoming?) ...[
+                        SizedBox(height: narrow ? 10 : 14),
+                        NextWorldTeaser(world: upcoming, progress: progress),
+                      ],
                     ],
                   ),
                 ),
@@ -411,6 +416,129 @@ class _GameLogo extends StatelessWidget {
   }
 }
 
+// --------------------------------------------------- Next-world goal ----
+
+/// The location after [world], or null after the last.
+WorldId? nextWorldOf(WorldId world) => world.order + 1 < WorldId.values.length
+    ? WorldId.values[world.order + 1]
+    : null;
+
+bool _previousOpen(WorldId world, ProgressData p) =>
+    world.order == 0 || p.isWorldUnlocked(WorldId.values[world.order - 1]);
+
+/// What [world] still needs to open (W5-P4), with "★" for stars; null
+/// once it is open. Both are needed: the previous location's level 10 and
+/// [starsToUnlockNextWorld] stars there.
+String? worldGoalMessage(WorldId world, ProgressData p) {
+  if (world.order == 0 || p.isWorldUnlocked(world)) return null;
+  final before = WorldId.values[world.order - 1];
+  final levelTenDone = p.isCompleted(LevelId(before, levelsPerWorld));
+  final short = p.starsShortFor(world);
+  if (short == 0) return 'Complete Level $levelsPerWorld to unlock';
+  if (levelTenDone) return 'Collect $short more ★ to unlock';
+  return 'Collect $starsToUnlockNextWorld★ to unlock';
+}
+
+/// Home's teaser for the next location (W5-P4): its name, what it still
+/// needs ("Collect 24★ to unlock") and the stars collected towards it; once
+/// open, that it is unlocked (or coming soon).
+class NextWorldTeaser extends StatelessWidget {
+  const NextWorldTeaser({
+    super.key,
+    required this.world,
+    required this.progress,
+  });
+
+  final WorldId world;
+  final ProgressData progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final before = WorldId.values[world.order - 1];
+    final stars = math.min(progress.starsIn(before), starsToUnlockNextWorld);
+    final goal = worldGoalMessage(world, progress);
+    final open = goal == null;
+    final soon = isComingSoon(world);
+    return GamePanel(
+      key: const Key('next_world_teaser'),
+      rim: open ? Sunlit.leaf : Sunlit.frameEdge,
+      fill: Sunlit.parchment,
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(10, 8, 12, 9),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: open ? Sunlit.leaf : Sunlit.frame,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              open ? Icons.lock_open_rounded : Icons.lock_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Next: ${world.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Sunlit.display(
+                    size: 14,
+                    color: Sunlit.ink,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+                StarText(
+                  goal ?? (soon ? 'Unlocked · Coming soon' : 'Unlocked!'),
+                  key: const Key('teaser_goal'),
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Sunlit.ink,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (!open) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ExcludeSemantics(
+                          child: _ProgressBar(
+                            value: stars / starsToUnlockNextWorld,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      StarText(
+                        '★$stars/$starsToUnlockNextWorld',
+                        key: const Key('teaser_stars'),
+                        style: Sunlit.display(
+                          size: 13,
+                          color: const Color(0xFF8A5300),
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ----------------------------------------------------------- Locations ----
 
 /// The five locations: Wanderwick with its progress; the others are
@@ -446,13 +574,20 @@ class _WorldTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final soon = isComingSoon(world);
-    final unlocked = !soon && progress.isUnlocked(LevelId(world, 1));
-    final status = soon
-        ? 'Coming soon'
-        : unlocked
+    final unlocked = !soon && progress.isWorldUnlocked(world);
+    // The star goal (W5-P4) for the location right after an open one;
+    // further locations wait for that one.
+    final goal = unlocked || !_previousOpen(world, progress)
+        ? null
+        : worldGoalMessage(world, progress);
+    final status = unlocked
         ? '${progress.completedIn(world)} / $levelsPerWorld levels completed'
+        : goal != null
+        ? (soon ? '$goal · Coming soon' : goal)
+        : soon
+        ? 'Coming soon'
         : 'Complete the previous location to unlock';
-    final text = Text(
+    final text = StarText(
       status,
       key: Key('world_status_${world.key}'),
       style: const TextStyle(

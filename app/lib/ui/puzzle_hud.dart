@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../progression/level.dart';
-import '../progression/scoring.dart';
 import '../state/puzzle_controller.dart';
 import '../state/settings.dart';
 import 'game_widgets.dart';
@@ -468,7 +467,6 @@ class _PausePanelState extends ConsumerState<PausePanel> {
     final settings = ref.watch(settingsProvider);
     final n = ref.read(settingsProvider.notifier);
     final d = widget.state.difficulty;
-    const rules = ScoringRules();
     return Stack(
       key: const Key('pause_panel'),
       children: [
@@ -509,7 +507,7 @@ class _PausePanelState extends ConsumerState<PausePanel> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              'in ${rules.threeStarMoves(d)} moves · '
+                              'in ${widget.state.threeStarMoves} moves · '
                               'now ${widget.state.swaps}',
                               textAlign: TextAlign.center,
                               style: const TextStyle(

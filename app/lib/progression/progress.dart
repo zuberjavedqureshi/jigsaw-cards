@@ -116,6 +116,7 @@ final class ProgressData {
     this.lastPlayed,
     this.coins = 0,
     this.best = const {},
+    this.unlockedWorlds = const {},
   });
 
   static const empty = ProgressData();
@@ -136,6 +137,12 @@ final class ProgressData {
 
   final Set<LevelId> completed;
 
+  /// Worlds opened so far beyond the first (W5-P4). A world opens once the
+  /// previous world's level 10 is done and it holds
+  /// [starsToUnlockNextWorld] stars; once open it stays open, even for a
+  /// save that opened it under the older rule (level 10 alone).
+  final Set<WorldId> unlockedWorlds;
+
   /// Collected card ids.
   final Set<String> cards;
 
@@ -145,7 +152,34 @@ final class ProgressData {
   /// The level played most recently (for Continue).
   final LevelId? lastPlayed;
 
-  bool isUnlocked(LevelId level) => isUnlockedLevel(level, completed);
+  bool isUnlocked(LevelId level) => isUnlockedLevel(
+    level,
+    completed,
+    worldStars: starsIn,
+    unlockedWorlds: unlockedWorlds,
+  );
+
+  /// Whether [world] is open (its first level can be played).
+  bool isWorldUnlocked(WorldId world) => isUnlocked(LevelId(world, 1));
+
+  /// Stars still needed in the world before [world] to open it (0 once
+  /// enough are collected; the previous world's level 10 is also needed).
+  int starsShortFor(WorldId world) {
+    if (world.order == 0) return 0;
+    final before = WorldId.values[world.order - 1];
+    return (starsToUnlockNextWorld - starsIn(before)).clamp(
+      0,
+      starsToUnlockNextWorld,
+    );
+  }
+
+  /// [unlockedWorlds] plus every world whose goal is met now: worlds never
+  /// close again once opened.
+  Set<WorldId> get _openWorlds => {
+    ...unlockedWorlds,
+    for (final w in WorldId.values)
+      if (w.order > 0 && meetsWorldGoal(w, completed, worldStars: starsIn)) w,
+  };
   bool isCompleted(LevelId level) => completed.contains(level);
   bool hasCard(CollectibleCard card) => cards.contains(card.id);
 
@@ -170,6 +204,7 @@ final class ProgressData {
     LevelId? lastPlayed,
     int? coins,
     Map<LevelId, LevelBest>? best,
+    Set<WorldId>? unlockedWorlds,
   }) => ProgressData(
     completed: completed ?? this.completed,
     cards: cards ?? this.cards,
@@ -177,6 +212,7 @@ final class ProgressData {
     lastPlayed: lastPlayed ?? this.lastPlayed,
     coins: coins ?? this.coins,
     best: best ?? this.best,
+    unlockedWorlds: unlockedWorlds ?? this.unlockedWorlds,
   );
 
   static const version = 1;
@@ -195,6 +231,8 @@ final class ProgressData {
       for (final e in best.entries)
         e.key.key: {'stars': e.value.stars, 'score': e.value.score},
     },
+    // W5-P4, additive key.
+    'unlockedWorlds': [for (final w in unlockedWorlds) w.key]..sort(),
   });
 
   /// Decodes saved progress. Invalid entries are dropped; unreadable data
@@ -240,8 +278,31 @@ final class ProgressData {
           }
         }
       }
+      final completed = levels(json['completed']);
+      // Open worlds (W5-P4). A save from before the star goal has no list:
+      // every world its older rule had opened (previous world's level 10
+      // done) stays open. Any world already played also stays open.
+      final open = <WorldId>{};
+      final uw = json['unlockedWorlds'];
+      if (uw is List) {
+        for (final k in uw) {
+          for (final w in WorldId.values) {
+            if (w.order > 0 && w.key == k) open.add(w);
+          }
+        }
+      } else {
+        for (final w in WorldId.values) {
+          if (w.order > 0 &&
+              worldComplete(WorldId.values[w.order - 1], completed)) {
+            open.add(w);
+          }
+        }
+      }
+      for (final l in {...completed, ...progress.keys}) {
+        if (l.world.order > 0) open.add(l.world);
+      }
       return ProgressData(
-        completed: Set.unmodifiable(levels(json['completed'])),
+        completed: Set.unmodifiable(completed),
         cards: Set.unmodifiable({
           if (cards is List)
             for (final c in cards)
@@ -251,6 +312,7 @@ final class ProgressData {
         lastPlayed: last is String ? levelIdFromKey(last) : null,
         coins: coins is int && coins >= 0 ? coins : 0,
         best: Map.unmodifiable(best),
+        unlockedWorlds: Set.unmodifiable(open),
       );
     } on FormatException {
       return empty;
@@ -258,9 +320,19 @@ final class ProgressData {
   }
 }
 
-/// Unlock rule (WP-08), re-exported for the progress model.
-bool isUnlockedLevel(LevelId level, Set<LevelId> completed) =>
-    isUnlocked(level, completed);
+/// Unlock rule (WP-08, star goal W5-P4), re-exported for the progress
+/// model.
+bool isUnlockedLevel(
+  LevelId level,
+  Set<LevelId> completed, {
+  int Function(WorldId world)? worldStars,
+  Set<WorldId> unlockedWorlds = const {},
+}) => isUnlocked(
+  level,
+  completed,
+  worldStars: worldStars,
+  unlockedWorlds: unlockedWorlds,
+);
 
 /// Where progress is stored. One JSON document.
 abstract interface class ProgressStore {
@@ -334,6 +406,7 @@ class ProgressNotifier extends Notifier<ProgressData> {
   CompletionReward complete(
     LevelId level, {
     int? moves,
+    int? minSwaps,
     ScoringRules rules = const ScoringRules(),
   }) {
     final card = cardForLevel(level);
@@ -345,24 +418,24 @@ class ProgressNotifier extends Notifier<ProgressData> {
       final d = levelConfigFor(level).difficulty;
       final first = !state.completed.contains(level);
       final previous = state.best[level];
-      final stars = rules.stars(d, moves);
-      final score = rules.score(d, moves);
-      // Coins come with the first completion only (W5-P3 fix): its fixed
-      // amount plus 10 per star. A replay pays nothing, even when it
-      // improves the best stars (which are still recorded).
-      final earned = first
-          ? rules.firstCompletionCoins(d) +
-                ScoringRules.coinsPerNewStar *
-                    (stars - (previous?.stars ?? 0)).clamp(0, 3)
-          : 0;
+      final stars = rules.stars(d, moves, minSwaps: minSwaps);
+      final score = rules.score(d, moves, minSwaps: minSwaps);
+      // The first completion pays its fixed amount; every completion pays
+      // 10 per star above the level's best (W5-P4). So a level's coins
+      // always total the fixed amount + 10 per best star, and a replay
+      // without new stars pays nothing.
+      final earned =
+          (first ? rules.firstCompletionCoins(d) : 0) +
+          ScoringRules.coinsPerNewStar *
+              (stars - (previous?.stars ?? 0)).clamp(0, 3);
       result = PuzzleResult(
         moves: moves,
         stars: stars,
         score: score,
         completionPoints: rules.completionPoints(d),
-        movesSaved: rules.movesSaved(d, moves),
-        threeStarMoves: rules.threeStarMoves(d),
-        twoStarMoves: rules.twoStarMoves(d),
+        movesSaved: rules.movesSaved(d, moves, minSwaps: minSwaps),
+        threeStarMoves: rules.threeStarMoves(d, minSwaps: minSwaps),
+        twoStarMoves: rules.twoStarMoves(d, minSwaps: minSwaps),
         coins: earned,
         firstCompletion: first,
         previousBest: previous,
@@ -380,16 +453,16 @@ class ProgressNotifier extends Notifier<ProgressData> {
         ),
       });
     }
-    _set(
-      state.copyWith(
-        completed: Set.unmodifiable({...state.completed, level}),
-        cards: Set.unmodifiable({...state.cards, card.id}),
-        inProgress: Map.unmodifiable({...state.inProgress}..remove(level)),
-        lastPlayed: level,
-        coins: coins,
-        best: best,
-      ),
+    final next = state.copyWith(
+      completed: Set.unmodifiable({...state.completed, level}),
+      cards: Set.unmodifiable({...state.cards, card.id}),
+      inProgress: Map.unmodifiable({...state.inProgress}..remove(level)),
+      lastPlayed: level,
+      coins: coins,
+      best: best,
     );
+    // A world opened now is remembered, so it never closes again.
+    _set(next.copyWith(unlockedWorlds: Set.unmodifiable(next._openWorlds)));
     return CompletionReward(card: card, isNew: isNew, result: result);
   }
 }

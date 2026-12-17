@@ -7,7 +7,9 @@ import '../artwork/puzzle_artwork.dart';
 import '../feedback/sounds.dart';
 import '../progression/cards.dart';
 import '../progression/level.dart';
+import '../progression/progress.dart';
 import '../progression/scoring.dart';
+import '../progression/world.dart';
 import 'game_widgets.dart';
 import 'sunlit_theme.dart';
 import 'world_backdrop.dart';
@@ -84,6 +86,20 @@ class _LevelCompleteScreenState extends ConsumerState<LevelCompleteScreen>
   int get _stars => _result?.stars ?? 0;
   int get _coins => _result?.coins ?? 0;
   bool get _newCard => widget.reward?.isNew ?? false;
+  bool get _first => _result?.firstCompletion ?? false;
+
+  /// Stars this completion added to the level's best (all of them on the
+  /// first completion).
+  int get _gained => _result == null
+      ? 0
+      : (_stars - (_result!.previousBest?.stars ?? 0)).clamp(0, 3);
+
+  /// A replay that beat the level's best stars (W5-P4): "New best!" and
+  /// the coins it paid.
+  bool get _newBest => _result != null && !_first && _gained > 0;
+
+  /// A replay without new stars: no coin chip; the best stars instead.
+  bool get _noNewStars => _result != null && !_first && _gained == 0;
 
   @override
   void initState() {
@@ -169,7 +185,8 @@ class _LevelCompleteScreenState extends ConsumerState<LevelCompleteScreen>
                         Flexible(child: _picture()),
                         SizedBox(height: compact ? 4 : 10),
                         _starRow(compact ? 46.0 : 58.0),
-                        SizedBox(height: compact ? 6 : 12),
+                        _worldStarsRow(),
+                        SizedBox(height: compact ? 4 : 10),
                         _statsRow(),
                         SizedBox(height: compact ? 12 : 20),
                         _actions(),
@@ -435,6 +452,88 @@ class _LevelCompleteScreenState extends ConsumerState<LevelCompleteScreen>
     );
   }
 
+  /// The level's best stars (after this completion).
+  int get _bestStars => math.max(_stars, _result?.previousBest?.stars ?? 0);
+
+  // ---- World stars --------------------------------------------------------
+
+  /// The world's star total under the stars (W5-P4): "★ 22/30", counting
+  /// up once the stars have landed when this completion added new ones.
+  /// On a replay that beat the best, "New best!" sits beside it.
+  Widget _worldStarsRow() {
+    final total = ref.watch(
+      progressProvider.select((p) => p.starsIn(widget.level.world)),
+    );
+    final before = math.max(0, total - _gained);
+    final t = _phase(_statsFrom - 0.08, _statsTo);
+    final shown = before + ((total - before) * t).round();
+    final pulse = total > before ? 1 + 0.25 * math.sin(math.pi * t) : 1.0;
+    final max = 3 * levelsPerWorld;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (_newBest) ...[
+            Opacity(
+              opacity: _phase(_statsFrom - 0.08, _statsFrom + 0.04),
+              child: Container(
+                key: const Key('new_best'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: Sunlit.coral,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: Text(
+                  'New best!',
+                  style: Sunlit.display(
+                    size: 13,
+                    color: Colors.white,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Semantics(
+            label: '$total of $max stars in ${widget.level.world.title}',
+            excludeSemantics: true,
+            child: Transform.scale(
+              key: const Key('result_world_stars'),
+              scale: pulse,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.star_rounded, size: 18, color: kGold),
+                  const SizedBox(width: 3),
+                  Text(
+                    '$shown/$max',
+                    key: const Key('result_world_stars_text'),
+                    style:
+                        Sunlit.display(
+                          size: 15,
+                          color: Sunlit.onBackdrop,
+                          weight: FontWeight.w700,
+                        ).copyWith(
+                          shadows: const [
+                            Shadow(color: Color(0x88141B3E), blurRadius: 4),
+                          ],
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ---- Stats --------------------------------------------------------------
 
   Widget _statsRow() {
@@ -472,13 +571,30 @@ class _LevelCompleteScreenState extends ConsumerState<LevelCompleteScreen>
                 value: formatPlayTime(widget.elapsed),
               ),
               const SizedBox(width: 8),
-              _Stat(
-                key: const Key('result_coins'),
-                semantics: '$_coins coins earned',
-                highlight: true,
-                icon: const CoinIcon(size: 26),
-                value: '+$coinsShown',
-              ),
+              if (_noNewStars)
+                // A replay without new stars pays nothing: no coin chip
+                // (never "+0"), the level's best stars instead.
+                _Stat(
+                  key: const Key('result_best'),
+                  semantics: 'Best $_bestStars of 3 stars',
+                  icon: Text(
+                    'Best',
+                    style: Sunlit.display(
+                      size: 15,
+                      color: Sunlit.ink,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                  valueWidget: StarRow(filled: _bestStars, size: 20),
+                )
+              else
+                _Stat(
+                  key: const Key('result_coins'),
+                  semantics: '$_coins coins earned',
+                  highlight: true,
+                  icon: const CoinIcon(size: 26),
+                  value: '+$coinsShown',
+                ),
             ],
           ),
         ),
@@ -517,13 +633,17 @@ class _Stat extends StatelessWidget {
   const _Stat({
     super.key,
     required this.icon,
-    required this.value,
+    this.value = '',
+    this.valueWidget,
     required this.semantics,
     this.highlight = false,
   });
 
   final Widget icon;
   final String value;
+
+  /// Shown instead of [value] when given.
+  final Widget? valueWidget;
   final String semantics;
   final bool highlight;
 
@@ -553,15 +673,16 @@ class _Stat extends StatelessWidget {
         children: [
           icon,
           const SizedBox(width: 5),
-          Text(
-            value,
-            maxLines: 1,
-            style: Sunlit.display(
-              size: highlight ? 20 : 17,
-              color: highlight ? Sunlit.goldInk : Sunlit.ink,
-              weight: FontWeight.w700,
-            ),
-          ),
+          valueWidget ??
+              Text(
+                value,
+                maxLines: 1,
+                style: Sunlit.display(
+                  size: highlight ? 20 : 17,
+                  color: highlight ? Sunlit.goldInk : Sunlit.ink,
+                  weight: FontWeight.w700,
+                ),
+              ),
         ],
       ),
     ),

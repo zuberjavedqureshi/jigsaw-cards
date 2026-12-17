@@ -203,26 +203,25 @@ void main() {
       expect(c.read(progressProvider).coins, 80 + 70 + 60 + 130);
     });
 
-    test('a replay pays 0 coins, with or without new best stars; the best '
-        'stars are still recorded', () {
+    test('a replay pays 10 per star above the best, else 0 (W5-P4); the '
+        'best stars are recorded', () {
       final c = progress();
       final n = c.read(progressProvider.notifier);
       n.complete(w(2), moves: 30); // 1★, 60 coins
       final better = n.complete(w(2), moves: 10).result!; // 3★
       expect(better.firstCompletion, isFalse);
-      expect(better.coins, 0);
+      expect(better.coins, 20, reason: 'two stars above the best');
       expect(better.newBestStars, isTrue);
       expect(n.complete(w(2), moves: 10).result!.coins, 0);
-      expect(c.read(progressProvider).coins, 60);
+      expect(c.read(progressProvider).coins, 80);
       expect(c.read(progressProvider).starsOf(w(2)), 3);
       // Card rewards are unchanged: the card was won on first completion.
       expect(n.complete(w(2), moves: 10).isNew, isFalse);
       expect(ScoringRules.coinsPerNewStar, 10);
     });
 
-    testWidgets('the Level completed screen shows +0 coins on a replay', (
-      tester,
-    ) async {
+    testWidgets('a replay without new stars shows no coin chip (never +0), '
+        'its best stars instead', (tester) async {
       final h = await pumpPuzzle(tester);
       await h.solve();
       expect(await completes(tester), isTrue);
@@ -237,13 +236,10 @@ void main() {
       expect(await completes(tester), isTrue);
       await tester.pump(const Duration(seconds: 2));
       expect(h.state.reward!.result!.coins, 0);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('result_coins')),
-          matching: find.text('+0'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('result_coins')), findsNothing);
+      expect(find.text('+0'), findsNothing);
+      expect(find.byKey(const Key('result_best')), findsOneWidget);
+      expect(find.byKey(const Key('new_best')), findsNothing);
       expect(h.container.read(progressProvider).coins, coins);
     });
   });

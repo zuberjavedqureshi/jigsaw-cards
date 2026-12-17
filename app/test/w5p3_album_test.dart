@@ -525,7 +525,9 @@ void main() {
       final handle = t.ensureSemantics();
       await pumpHome(t, collected(1));
       expect(
-        find.bySemanticsLabel(RegExp(r'^Level 1, .+ card, in your album$')),
+        find.bySemanticsLabel(
+          RegExp(r'^Level 1, .+ card, [0-3] of 3 stars, in your album$'),
+        ),
         findsOneWidget,
       );
       expect(

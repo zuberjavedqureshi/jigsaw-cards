@@ -25,13 +25,41 @@ LevelId? nextLevel(LevelId level) {
   return LevelId(WorldId.values[w + 1], 1);
 }
 
-/// Whether [level] can be played: the first level always; any other level
-/// once its predecessor is completed (so a world's first level needs the
-/// previous world's level 10). A completed level stays playable (replay).
-bool isUnlocked(LevelId level, Set<LevelId> completed) {
+/// Stars a player needs in a world (out of 30) to open the next world,
+/// together with that world's level 10 (W5-P4).
+const starsToUnlockNextWorld = 24;
+
+/// Whether [world]'s goal is met: the previous world's level 10 is
+/// completed AND the previous world holds at least
+/// [starsToUnlockNextWorld] best stars ([worldStars] of it; unknown counts
+/// as none). The first world needs nothing.
+bool meetsWorldGoal(
+  WorldId world,
+  Set<LevelId> completed, {
+  int Function(WorldId world)? worldStars,
+}) {
+  if (world.order == 0) return true;
+  final before = WorldId.values[world.order - 1];
+  return worldComplete(before, completed) &&
+      (worldStars?.call(before) ?? 0) >= starsToUnlockNextWorld;
+}
+
+/// Whether [level] can be played: the first level always; a world's first
+/// level once its world is open (in [unlockedWorlds], which never closes
+/// again, or [meetsWorldGoal]); any other level once its predecessor is
+/// completed. A completed level stays playable (replay).
+bool isUnlocked(
+  LevelId level,
+  Set<LevelId> completed, {
+  int Function(WorldId world)? worldStars,
+  Set<WorldId> unlockedWorlds = const {},
+}) {
   if (completed.contains(level)) return true;
-  final before = previousLevel(level);
-  return before == null || completed.contains(before);
+  if (level.number == 1) {
+    return unlockedWorlds.contains(level.world) ||
+        meetsWorldGoal(level.world, completed, worldStars: worldStars);
+  }
+  return completed.contains(previousLevel(level));
 }
 
 /// A world is complete once its last level is completed.

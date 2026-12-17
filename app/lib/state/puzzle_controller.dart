@@ -15,6 +15,7 @@ import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
 import '../progression/progress.dart';
 import '../progression/progression_rules.dart';
+import '../progression/scoring.dart';
 import 'puzzle_difficulty.dart';
 
 /// Level of the first puzzle: Sunny Meadows level 1 until level selection
@@ -148,9 +149,22 @@ class PuzzleState {
     this.earnedIds,
     this.eligibleIds,
     this.elapsed = Duration.zero,
+    this.startMinSwaps,
   });
 
   final int seed;
+
+  /// The fewest swaps that solve this attempt's starting board (W5-P4):
+  /// fixes its star targets. Computed from [seed] (the starting board is
+  /// rebuilt from it), so it is the same after a save and resume. Null
+  /// only for a state built without one (then: the typical minimum).
+  final int? startMinSwaps;
+
+  /// This board's 3-star and 2-star move targets.
+  int get threeStarMoves =>
+      const ScoringRules().threeStarMoves(difficulty, minSwaps: startMinSwaps);
+  int get twoStarMoves =>
+      const ScoringRules().twoStarMoves(difficulty, minSwaps: startMinSwaps);
 
   /// Increments for every new puzzle; identifies the puzzle instance (the
   /// game is rebuilt when it changes), independently of the seed value.
@@ -234,6 +248,7 @@ class PuzzleState {
     earnedIds: earned ?? earnedIds,
     eligibleIds: eligibleIds,
     elapsed: elapsed ?? this.elapsed,
+    startMinSwaps: startMinSwaps,
   );
 }
 
@@ -256,6 +271,7 @@ class PuzzleController extends Notifier<PuzzleState> {
       puzzle: puzzle,
       level: level,
       eligibleIds: Set.unmodifiable(misplacedTileIds(puzzle)),
+      startMinSwaps: minimumSwaps(puzzle.arrangement),
     );
   }
 
@@ -367,7 +383,11 @@ class PuzzleController extends Notifier<PuzzleState> {
     if (state.isComplete) {
       if (state.reward == null) {
         state = state.copyWith(
-          reward: _progress.complete(state.level, moves: state.swaps),
+          reward: _progress.complete(
+            state.level,
+            moves: state.swaps,
+            minSwaps: state.startMinSwaps,
+          ),
         );
       }
     } else {
@@ -417,6 +437,7 @@ class PuzzleController extends Notifier<PuzzleState> {
       level: level,
       replay: ref.read(progressProvider).isCompleted(level),
       eligibleIds: Set.unmodifiable(misplacedTileIds(puzzle)),
+      startMinSwaps: minimumSwaps(puzzle.arrangement),
     );
     _saveSnapshot();
   }
@@ -482,6 +503,9 @@ class PuzzleController extends Notifier<PuzzleState> {
         }.where(eligible.contains).toSet(),
       ),
       elapsed: Duration(milliseconds: saved.elapsedMs),
+      // The saved seed rebuilds the starting board, so the targets match
+      // the ones the attempt started with (no save change needed).
+      startMinSwaps: minimumSwaps(_shuffle(saved.seed, level).arrangement),
     );
     return true;
   }
@@ -512,6 +536,7 @@ class PuzzleController extends Notifier<PuzzleState> {
       level: level,
       replay: replay,
       eligibleIds: Set.unmodifiable(misplacedTileIds(puzzle)),
+      startMinSwaps: minimumSwaps(puzzle.arrangement),
     );
     _saveSnapshot();
   }

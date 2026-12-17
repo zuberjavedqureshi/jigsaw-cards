@@ -42,12 +42,44 @@ void main() {
     expect(isUnlocked(lv(WorldId.sunnyMeadows, 4), done), isFalse);
   });
 
-  test('a world opens only after the previous world\'s level 10', () {
+  test('a world opens only after the previous world\'s level 10 and '
+      '$starsToUnlockNextWorld stars there (W5-P4)', () {
+    expect(starsToUnlockNextWorld, 24);
+    int enough(WorldId _) => 24;
+    int short(WorldId _) => 23;
     final nine = completedBefore(lv(WorldId.sunnyMeadows, 10));
-    expect(isUnlocked(lv(WorldId.enchantedForest, 1), nine), isFalse);
+    expect(
+      isUnlocked(lv(WorldId.enchantedForest, 1), nine, worldStars: enough),
+      isFalse,
+      reason: 'stars alone are not enough',
+    );
     final ten = {...nine, lv(WorldId.sunnyMeadows, 10)};
-    expect(isUnlocked(lv(WorldId.enchantedForest, 1), ten), isTrue);
-    expect(isUnlocked(lv(WorldId.enchantedForest, 2), ten), isFalse);
+    expect(
+      isUnlocked(lv(WorldId.enchantedForest, 1), ten),
+      isFalse,
+      reason: 'level 10 alone is not enough',
+    );
+    expect(
+      isUnlocked(lv(WorldId.enchantedForest, 1), ten, worldStars: short),
+      isFalse,
+    );
+    expect(
+      isUnlocked(lv(WorldId.enchantedForest, 1), ten, worldStars: enough),
+      isTrue,
+    );
+    // An already opened world stays open whatever the stars.
+    expect(
+      isUnlocked(
+        lv(WorldId.enchantedForest, 1),
+        ten,
+        unlockedWorlds: {WorldId.enchantedForest},
+      ),
+      isTrue,
+    );
+    expect(
+      isUnlocked(lv(WorldId.enchantedForest, 2), ten, worldStars: enough),
+      isFalse,
+    );
     expect(
       previousLevel(lv(WorldId.oceanKingdom, 1)),
       lv(WorldId.fantasyKingdom, 10),

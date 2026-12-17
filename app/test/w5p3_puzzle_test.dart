@@ -7,6 +7,7 @@ import 'package:jigsaw_cards/game/praise/praise_rules.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progress.dart';
 import 'package:jigsaw_cards/progression/progression_rules.dart';
+import 'package:jigsaw_cards/progression/scoring.dart';
 import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/settings.dart';
@@ -856,7 +857,13 @@ void main() {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }
       expect(find.text('Paused'), findsOneWidget);
-      expect(find.textContaining('in 16 moves'), findsOneWidget);
+      // The board's own 3-star target (W5-P4): its minimum swaps + 4.
+      expect(
+        find.textContaining(
+          'in ${minimumSwaps(h.puzzle.arrangement) + 4} moves',
+        ),
+        findsOneWidget,
+      );
       // Back (system) while paused resumes rather than stacking a panel.
       final arrangement = h.puzzle.arrangement;
       final (from, to) = misplacedTileAndTarget(h.puzzle);
@@ -1015,6 +1022,7 @@ void main() {
       final h = await pumpPuzzle(tester);
       await startLevel(h, hardLevel);
       await openPause(h);
+      // Level 4's first-play board: minimum 21 swaps, so 21 + 7.
       expect(find.textContaining('in 28 moves'), findsOneWidget);
       expect(find.textContaining('Hard 5×5'), findsWidgets);
     });

@@ -420,6 +420,7 @@ class StarRow extends StatelessWidget {
     this.count = 3,
     this.size = 18,
     this.empty = kStarEmpty,
+    this.outline = false,
   });
 
   final int filled;
@@ -427,13 +428,18 @@ class StarRow extends StatelessWidget {
   final double size;
   final Color empty;
 
+  /// Empty stars as outlines (W5-P4, album cards) instead of solid shapes.
+  final bool outline;
+
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       for (var i = 0; i < count; i++)
         Icon(
-          Icons.star_rounded,
+          i >= filled && outline
+              ? Icons.star_outline_rounded
+              : Icons.star_rounded,
           size: size,
           color: i < filled ? kGold : empty,
           shadows: i < filled
@@ -702,4 +708,41 @@ class _FullPicturePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FullPicturePainter old) => old.artwork != artwork;
+}
+
+/// Text in which every "★" is drawn as a gold star icon (W5-P4): the
+/// display font has no star glyph. Screen readers hear "stars" instead.
+class StarText extends StatelessWidget {
+  const StarText(this.text, {super.key, required this.style, this.maxLines});
+
+  final String text;
+  final TextStyle style;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = text.split('★');
+    final size = (style.fontSize ?? 14) * 1.15;
+    return Semantics(
+      label: text.replaceAll('★', ' stars'),
+      excludeSemantics: true,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            for (var i = 0; i < parts.length; i++) ...[
+              if (i > 0)
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Icon(Icons.star_rounded, size: size, color: kGold),
+                ),
+              TextSpan(text: parts[i]),
+            ],
+          ],
+        ),
+        style: style,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      ),
+    );
+  }
 }

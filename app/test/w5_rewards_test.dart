@@ -69,20 +69,20 @@ void main() {
       expect(p(c).cards, {w(1).key}, reason: 'card awarded once');
     });
 
-    test('replays pay no coins (W5-P3), even with new stars; a better '
-        'replay raises the best, a worse one never lowers it', () {
+    test('a replay pays 10 per star above the best (W5-P4), else 0; a '
+        'better replay raises the best, a worse one never lowers it', () {
       final c = make().c;
       n(c).complete(w(2), moves: 30); // 1★
       expect(p(c).coins, 50 + 10);
       final better = n(c).complete(w(2), moves: 20).result!; // 2★
-      expect(better.coins, 0);
+      expect(better.coins, 10, reason: 'one star above the best');
       expect(better.newBestStars, isTrue);
       final worse = n(c).complete(w(2), moves: 40).result!; // 1★
       expect(worse.coins, 0);
       expect(worse.newBestScore, isFalse);
       expect(p(c).starsOf(w(2)), 2);
       expect(p(c).best[w(2)]!.score, rules.score(normal, 20));
-      expect(p(c).coins, 60);
+      expect(p(c).coins, 70);
     });
 
     test('Hard pays more; total per level is capped', () {
@@ -105,21 +105,26 @@ void main() {
     });
 
     test('older saves load unchanged: no coins, no bests, unfinished '
-        'puzzle still resumable; replaying an old level pays no coins', () {
+        'puzzle still resumable; replaying an old level pays its stars', () {
       final arrangement = [for (var i = 15; i >= 0; i--) i];
-      final old = ProgressData(
-        completed: {w(1)},
-        cards: {w(1).key},
-        inProgress: {
-          w(2): PuzzleSnapshot(
-            arrangement: arrangement,
-            swaps: 4,
-            seed: 1,
-            replay: false,
-          ),
-        },
-        lastPlayed: w(2),
-      ).encode().replaceAll(RegExp(r',"coins":0,"best":\{\}'), '');
+      final old =
+          ProgressData(
+            completed: {w(1)},
+            cards: {w(1).key},
+            inProgress: {
+              w(2): PuzzleSnapshot(
+                arrangement: arrangement,
+                swaps: 4,
+                seed: 1,
+                replay: false,
+              ),
+            },
+            lastPlayed: w(2),
+          ).encode().replaceAll(
+            RegExp(r',"coins":0,"best":\{\},"unlockedWorlds":\[\]'),
+            '',
+          );
+      expect(old.contains('unlockedWorlds'), isFalse);
       expect(old.contains('coins'), isFalse, reason: 'a pre-W5-P2 save');
       final c = make(old).c;
       expect(p(c).coins, 0);
@@ -127,8 +132,9 @@ void main() {
       expect(p(c).inProgress[w(2)]!.arrangement, arrangement);
       final r = n(c).complete(w(1), moves: 10).result!;
       expect(r.firstCompletion, isFalse);
-      expect(r.coins, 0, reason: 'a replay (W5-P3)');
-      expect(p(c).coins, 0);
+      // A replay with no recorded best: its stars are all new (W5-P4).
+      expect(r.coins, 30, reason: 'a replay: 10 per new star');
+      expect(p(c).coins, 30);
       expect(p(c).starsOf(w(1)), 3, reason: 'the best is still recorded');
     });
 

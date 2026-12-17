@@ -260,9 +260,17 @@ void main() {
       await t.tap(find.byKey(const Key('worlds')));
       await settle(t);
       expect(
-        find.text('Coming soon'),
+        find.textContaining('Coming soon', findRichText: true),
         findsNWidgets(4),
         reason: 'locations without pictures are "Coming soon" (W5-P2)',
+      );
+      // The next location also shows its star goal (W5-P4).
+      expect(
+        find.textContaining(
+          RegExp(r'^Collect 24\W+ to unlock · Coming soon$'),
+          findRichText: true,
+        ),
+        findsOneWidget,
       );
       await t.tap(find.byKey(const Key('world_sunnyMeadows')));
       await settle(t);
