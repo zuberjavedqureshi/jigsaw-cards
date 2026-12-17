@@ -237,7 +237,6 @@ void main() {
     testWidgets('header names the world; 16 tiles; M3.3 starting group and '
         'Nice! praise', (tester) async {
       final h = await pumpPuzzle(tester, seed: 1000);
-      expect(find.text('Wanderwick'), findsOneWidget);
       expect(h.state.level, LevelId.first);
       expect(h.game.tiles, hasLength(16));
       expect(h.game.artwork.title, 'Sunny Castle');
@@ -255,6 +254,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(h.game.praise.current?.praise.text, 'Nice!');
+      // W5-P3: the slim header shows no level text; the level is the
+      // first one of Wanderwick.
+      expect(h.state.level.world.title, 'Wanderwick');
     });
 
     testWidgets('after solving and Next puzzle: same level, Sunny Castle, '
@@ -269,7 +271,7 @@ void main() {
       expect(h.puzzle.grid, normalGrid);
       expect(h.game.tiles, hasLength(16));
       expect(h.game.artwork.title, 'Sunny Castle');
-      expect(find.text('Wanderwick'), findsOneWidget);
+      expect(find.byKey(const Key('puzzle_pause')), findsOneWidget);
     });
   });
 }

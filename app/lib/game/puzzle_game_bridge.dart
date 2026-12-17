@@ -3,6 +3,29 @@ import 'package:puzzle_domain/puzzle_domain.dart';
 /// Manual Flame ↔ application bridge (ADR-0001). The game depends only on
 /// this contract and the pure-Dart domain, never on Riverpod.
 
+/// Tactile moments of play (W5-P1), weakest first. The game reports at most
+/// one per pick-up and one per settled move (the strongest that applies);
+/// the application decides how, and whether, to play them.
+enum GameFeedback {
+  /// A tile or group was picked up (a drag started).
+  pickup,
+
+  /// A swap settled with nothing new placed or connected.
+  drop,
+
+  /// A swap settled and at least one tile landed in its correct cell.
+  correct,
+
+  /// A swap settled and made a praised connection (Nice! to Amazing!).
+  connection,
+
+  /// A swap settled and a group first reached the large size (Fantastic!).
+  bigConnection,
+
+  /// The last swap completed the puzzle.
+  complete,
+}
+
 /// Flame → application intents. The game never changes puzzle state
 /// itself; it asks, then renders the puzzle it is given.
 class PuzzleGameIntents {
@@ -11,6 +34,7 @@ class PuzzleGameIntents {
     required this.onSwapSettled,
     required this.onCompletionShown,
     this.onIntroFinished,
+    this.onFeedback,
   });
 
   /// A tile dragged from [from] (with its connected group, if any) was
@@ -25,6 +49,9 @@ class PuzzleGameIntents {
 
   /// The introduction (entrance and reveal) finished; input is enabled.
   final void Function()? onIntroFinished;
+
+  /// A tactile moment of play (W5-P1); see [GameFeedback].
+  final void Function(GameFeedback feedback)? onFeedback;
 }
 
 /// Application → Flame. [syncPuzzle] is the only state input: the game

@@ -45,6 +45,49 @@ abstract final class Sunlit {
   static const frameEdge = Color(0xFFC8964F);
   static const boardBed = Color(0xFFEAF4FA);
 
+  // Storybook Card Album (W5-P3) ------------------------------------------
+
+  /// Evening-blue surroundings behind every menu screen.
+  static const evening = Color(0xFF1F2A5C);
+
+  /// Lighter and deeper evening blues for the fallback gradient.
+  static const eveningHigh = Color(0xFF2E3D7E);
+  static const eveningDeep = Color(0xFF141B3E);
+
+  /// Gold edging and the primary action (same value as `kGold`).
+  static const gold = Color(0xFFFFB627);
+  static const goldDeep = Color(0xFFE08A00);
+
+  /// Warm brown used for text on gold.
+  static const goldInk = Color(0xFF4A2A00);
+
+  /// Wanderwick's accent: warm lantern gold.
+  static const lanternGold = Color(0xFFFFC86B);
+
+  /// Bundled display font (Fredoka, SIL OFL 1.1; assets/fonts/README.md).
+  static const displayFont = 'Fredoka';
+
+  /// Display text: titles, world names, level numbers, scores, coins,
+  /// moves and rewards. Fredoka is a variable font, so the weight is set
+  /// on its `wght` axis as well as through [FontWeight].
+  static TextStyle display({
+    required double size,
+    Color color = ink,
+    FontWeight weight = FontWeight.w600,
+    double? height,
+    double? letterSpacing,
+    List<Shadow>? shadows,
+  }) => TextStyle(
+    fontFamily: displayFont,
+    fontSize: size,
+    color: color,
+    fontWeight: weight,
+    fontVariations: [FontVariation.weight(weight.value.toDouble())],
+    height: height,
+    letterSpacing: letterSpacing,
+    shadows: shadows,
+  );
+
   /// Soft shadow used under raised surfaces.
   static const shadow = Color(0x332B3A55);
 
@@ -74,7 +117,8 @@ abstract final class Sunlit {
     return ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: cream,
-      fontFamily: 'serif',
+      // W5-P3: body text uses the platform sans font; display text uses
+      // [displayFont] through [display].
       textTheme: const TextTheme().apply(bodyColor: ink, displayColor: ink),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

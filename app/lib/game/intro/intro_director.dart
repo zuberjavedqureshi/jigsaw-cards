@@ -78,9 +78,27 @@ class IntroDirector extends Component {
   IntroPhase _phase = IntroPhase.idle;
   bool _finished = false;
 
+  /// Playback speed; above 1 only after [fastForward] (W5-P1).
+  double _speed = 1;
+
   double get elapsed => _elapsed;
   IntroPhase get phase => _phase;
   bool get isFinished => _finished;
+
+  /// True once [fastForward] was called.
+  bool get isFastForwarding => _speed > 1;
+
+  /// Plays the rest of the sequence quickly, so it ends about [over] seconds
+  /// from now (W5-P1: a returning player may skip the intro). The sequence
+  /// is not cut: every card still arrives and flips, and the finish callback
+  /// runs exactly once, as usual. Does nothing once finished or already
+  /// fast-forwarding.
+  void fastForward({double over = 0.3}) {
+    if (_finished || _speed > 1) return;
+    final remaining = timeline.totalDuration - _elapsed;
+    if (remaining <= over) return;
+    _speed = remaining / over;
+  }
 
   @override
   void onMount() {
@@ -91,7 +109,7 @@ class IntroDirector extends Component {
   @override
   void update(double dt) {
     if (_finished) return;
-    _elapsed += math.min(dt, maxStep);
+    _elapsed += math.min(dt, maxStep) * _speed;
     _apply();
   }
 

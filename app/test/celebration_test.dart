@@ -113,18 +113,23 @@ void main() {
       expect(h.state.showCompletion, isTrue);
     });
 
-    // Gameplay-completion sprint: the guaranteed card reward is shown
-    // (CC-03); coins are still not part of the game.
-    testWidgets('the card reward is shown; no coins', (tester) async {
+    // W5-P2 / W5-P3: the completion shows stars, moves, time, coins and,
+    // on a first completion, the new card (CC-03); no score.
+    testWidgets('the card reward, stars, stats and coins are shown', (
+      tester,
+    ) async {
       final h = await pumpPuzzle(tester);
       await h.solve();
       await h.settle(frames: 40);
       expect(find.byKey(const Key('completion')), findsOneWidget);
       expect(find.byKey(const Key('reward')), findsOneWidget);
       expect(find.textContaining('New card!'), findsOneWidget);
-      for (final word in ['coin', 'Coin', '+']) {
-        expect(find.textContaining(word), findsNothing, reason: word);
-      }
+      expect(find.byKey(const Key('result_stars')), findsOneWidget);
+      expect(find.byKey(const Key('result_score')), findsNothing);
+      expect(find.byKey(const Key('result_moves')), findsOneWidget);
+      expect(find.byKey(const Key('result_time')), findsOneWidget);
+      expect(find.byKey(const Key('result_coins')), findsOneWidget);
+      expect(h.state.reward!.result!.coins, greaterThan(0));
       expect(find.byKey(const Key('completed_picture')), findsOneWidget);
     });
 

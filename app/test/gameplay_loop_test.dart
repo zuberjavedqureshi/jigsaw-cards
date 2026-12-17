@@ -260,8 +260,9 @@ void main() {
       await t.tap(find.byKey(const Key('worlds')));
       await settle(t);
       expect(
-        find.text('Complete the previous location to unlock'),
+        find.text('Coming soon'),
         findsNWidgets(4),
+        reason: 'locations without pictures are "Coming soon" (W5-P2)',
       );
       await t.tap(find.byKey(const Key('world_sunnyMeadows')));
       await settle(t);
@@ -284,7 +285,9 @@ void main() {
       final c = await pumpApp(t);
       await t.tap(find.byKey(const Key('continue')));
       await settle(t, 80); // intro
-      expect(find.text('Level 1 · Normal 4×4'), findsOneWidget);
+      // W5-P3: before the first move of the first puzzle the header shows
+      // how to play; after it, the location and level.
+      expect(find.byKey(const Key('hint')), findsOneWidget);
 
       // One swap at a time, as a player would (input waits for each move).
       final grid = st(c).puzzle.grid;
@@ -305,13 +308,36 @@ void main() {
         await t.pump(const Duration(milliseconds: 50));
       }
       await settle(t, 80);
-      expect(find.text('Level 2 · Normal 4×4'), findsOneWidget);
+      // W5-P3: the slim header no longer names the level; the controller
+      // and the pause panel do.
+      expect(st(c).level, l2);
+      expect(find.byKey(const Key('completion')), findsNothing);
 
-      await t.tap(find.byKey(const Key('puzzle_back')));
+      // W5-P3: leaving goes through the pause panel's Levels: opened from
+      // Home, it shows the location's level list; Back returns Home.
+      await t.tap(find.byKey(const Key('puzzle_pause')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('pause_levels')));
+      await settle(t);
+      expect(find.textContaining('· Continue'), findsOneWidget);
+      await t.tap(find.byKey(const Key('back')));
       await settle(t);
       expect(find.byKey(const Key('home_title')), findsOneWidget);
-      expect(find.text('1 of 50 levels · 1 cards'), findsOneWidget);
-      expect(find.text('Continue'), findsOneWidget, reason: 'level 2 saved');
+      // W5-P3 album home: the collected card is face up in its slot.
+      expect(find.text('1 / 10 cards collected'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(Key('album_slot_${l1.key}')),
+          matching: find.byKey(const Key('album_face')),
+        ),
+        findsOneWidget,
+      );
+      expect(progress(c).coins, greaterThan(0));
+      expect(
+        find.text('Continue · Level 2'),
+        findsOneWidget,
+        reason: 'level 2 saved',
+      );
 
       await t.tap(find.byKey(const Key('collection')));
       await settle(t);

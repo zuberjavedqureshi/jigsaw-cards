@@ -1,8 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jigsaw_cards/state/settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
+import 'package:jigsaw_cards/ui/puzzle_hud.dart';
+
 import 'puzzle_test_harness.dart';
+
+/// The earned-tiles count the header's progress bar shows (W5-P3).
+(int, int) progressShown(WidgetTester t) {
+  final bar = t.widget<MilestoneProgressBar>(find.byKey(const Key('progress')));
+  return (bar.earned, bar.total);
+}
 
 void main() {
   testWidgets('renders the shuffled board: one tile per cell, face-up', (
@@ -11,7 +20,7 @@ void main() {
     final h = await pumpPuzzle(tester);
     expect(h.puzzle.isComplete, isFalse);
     expect(h.game.tiles, hasLength(16));
-    expect(find.text('${h.puzzle.correctCount} / 16'), findsOneWidget);
+    expect(progressShown(tester), (h.state.earnedCount, 16));
     expect(find.text('Drag a tile onto another to swap them'), findsOneWidget);
     expect(find.byKey(const Key('completion')), findsNothing);
     // Each tile component sits exactly on the cell the domain says.
@@ -97,10 +106,15 @@ void main() {
     expect(h.state.swaps, 1);
   });
 
-  testWidgets('no second swap can start while tiles are animating', (
-    tester,
-  ) async {
-    final h = await pumpPuzzle(tester);
+  // With the W5-P1 quick-follow-up prototype off, the original rule holds:
+  // a touch while tiles animate is ignored (see w5_game_feel_test.dart for
+  // the prototype, which finishes the animation and accepts the touch).
+  testWidgets('prototype off: no second swap can start while tiles are '
+      'animating', (tester) async {
+    final h = await pumpPuzzle(
+      tester,
+      settings: const SettingsData(quickFollowUp: false),
+    );
     final g = await h.dragTo(
       GridCell(0, 0),
       h.globalOf(GridCell(0, 1)),
@@ -198,7 +212,7 @@ void main() {
     expect(c.correct, isTrue);
     expect(c.isGlowing, isTrue);
     expect(h.puzzle.correctCount, greaterThan(before));
-    expect(find.text('${h.puzzle.correctCount} / 16'), findsOneWidget);
+    expect(progressShown(tester), (h.state.earnedCount, 16));
     await h.settle();
     expect(c.isGlowing, isFalse);
   });
@@ -234,12 +248,20 @@ void main() {
     final swaps = await h.solve();
     expect(swaps, greaterThan(0));
     expect(h.puzzle.isComplete, isTrue);
-    expect(find.text('16 / 16'), findsOneWidget);
+    expect(progressShown(tester), (16, 16));
     await h.settle(frames: 30);
     expect(find.byKey(const Key('completion')), findsOneWidget);
-    expect(find.text('Puzzle complete!'), findsOneWidget);
+    expect(find.text('Level completed!'), findsOneWidget);
     expect(find.byKey(const Key('completed_picture')), findsOneWidget);
-    expect(find.text('Solved in $swaps swaps'), findsOneWidget);
+    // W5-P3: the moves are a compact stat (no score breakdown).
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('result_moves')),
+        matching: find.text('$swaps'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('result_stars')), findsOneWidget);
     expect(h.game.inputEnabled, isFalse);
     // Every tile rests in its correct cell.
     for (final t in h.puzzle.tiles) {

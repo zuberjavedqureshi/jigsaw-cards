@@ -38,6 +38,8 @@ class PuzzleGame extends FlameGame
     this.style = BoardStyle.sunlit,
     this.praiseRules = const PraiseRules(),
     this.reduceMotion = false,
+    this.introSkippable = false,
+    this.quickFollowUp = false,
   }) : _puzzle = puzzle; // ignore: prefer_initializing_formals
 
   static const swapDuration = 0.22;
@@ -56,6 +58,23 @@ class PuzzleGame extends FlameGame
 
   /// Platform "reduce motion": praise fades without bounce or sparkles.
   final bool reduceMotion;
+
+  /// W5-P1: a tap during the introduction fast-forwards it (only after the
+  /// player has seen one introduction in full; the app decides).
+  final bool introSkippable;
+
+  /// W5-P1 prototype: touching the board while tiles are still settling
+  /// finishes their animation at once (running every arrival effect exactly
+  /// once) and accepts the new press or drag, instead of ignoring it. The
+  /// logical board already holds the last move, so no tile can end anywhere
+  /// else. Nothing is queued. Off = the original behaviour.
+  final bool quickFollowUp;
+
+  /// True if a tile became correct in the move now settling (W5-P1).
+  bool _newlyCorrect = false;
+
+  /// Settling animations finished early by [quickFollowUp] (for tests).
+  int finishedEarly = 0;
 
   /// Positive feedback for connections (presentation only, M3.3).
   late final PraiseDirector praise;
@@ -82,10 +101,17 @@ class PuzzleGame extends FlameGame
 
   /// Shadow of a lifted connected group (M3.2).
   late final GroupLiftShadow liftShadow;
+
+  /// Gold outlines celebrating the first large group (W5-P3), for tests.
+  int groupCelebrations = 0;
   final Map<int, TileComponent> tiles = {};
 
-  /// Tile animations still running (swap or cancel). Input waits for 0.
-  int _moving = 0;
+  /// Tiles still gliding to their cells (swap or cancel). Input and the
+  /// completion celebration wait until it is empty. A set of tiles, not a
+  /// counter (W5-P3 fix): a tile asked to move again while still moving
+  /// replaces its move, and a counter then never got back to 0, so the
+  /// celebration never started and input stayed locked.
+  final Set<TileComponent> _moving = {};
   bool _celebrating = false;
 
   /// The completion celebration, once started (at most once per puzzle).
@@ -122,10 +148,13 @@ class PuzzleGame extends FlameGame
   /// second swap can never start while the board is settling.
   /// Input is also blocked until the introduction has finished.
   bool get inputEnabled =>
-      intro.isFinished && !_puzzle.isComplete && _moving == 0 && !_celebrating;
+      intro.isFinished &&
+      !_puzzle.isComplete &&
+      _moving.isEmpty &&
+      !_celebrating;
 
   IntroPhase get introPhase => intro.phase;
-  bool get isAnimating => _moving > 0 || _celebrating;
+  bool get isAnimating => _moving.isNotEmpty || _celebrating;
   TileComponent? get draggedTile => _dragged;
   TileComponent? get hoveredTile => _hovered;
 
@@ -308,6 +337,7 @@ class PuzzleGame extends FlameGame
   void syncPuzzle(PicturePuzzle next) {
     final prev = _puzzle;
     _puzzle = next;
+    if (next.isComplete && !prev.isComplete) _solvedHere = true;
     if (!isLoaded) return;
     final moved = [
       for (final t in next.tiles)
@@ -321,7 +351,7 @@ class PuzzleGame extends FlameGame
       board: next.grid.cells.toSet(),
       milestones: praiseMilestones,
     );
-    _moving += moved.length;
+    _moving.addAll(moved);
     for (final c in moved) {
       // The dragged tile flies from under the finger; the displaced tile
       // slides across, raised just below it.
@@ -348,15 +378,60 @@ class PuzzleGame extends FlameGame
       ..castsShadow = true
       ..priority = 1;
     final nowCorrect = _puzzle.isTileCorrect(c.tile);
-    if (nowCorrect && !c.correct) c.celebrateCorrect();
+    if (nowCorrect && !c.correct) {
+      c.celebrateCorrect();
+      _newlyCorrect = true;
+    }
     c.correct = nowCorrect;
-    _moving--;
-    if (_moving > 0) return;
+    _moving.remove(c);
+    if (_moving.isNotEmpty) return;
     // Settled: every tile rests exactly at its logical cell.
     _relayout();
     intents.onSwapSettled();
-    if (_puzzle.isComplete) _startCelebration();
+    _reportSettled();
+    _celebrateIfSolved();
     _showPendingPraise();
+  }
+
+  /// One tactile event for the move that just settled: the strongest that
+  /// applies (W5-P1).
+  void _reportSettled() {
+    final level = _pendingPraise?.level;
+    final GameFeedback f;
+    if (_puzzle.isComplete) {
+      f = GameFeedback.complete;
+    } else if (level == PraiseLevel.fantastic) {
+      f = GameFeedback.bigConnection;
+    } else if (level != null) {
+      f = GameFeedback.connection;
+    } else if (_newlyCorrect) {
+      f = GameFeedback.correct;
+    } else {
+      f = GameFeedback.drop;
+    }
+    _newlyCorrect = false;
+    intents.onFeedback?.call(f);
+  }
+
+  /// Whether a touch now may finish the settling animation early
+  /// ([quickFollowUp]): only between moves of ordinary play.
+  bool get _canFinishSettling =>
+      quickFollowUp &&
+      _moving.isNotEmpty &&
+      _dragged == null &&
+      intro.isFinished &&
+      !_puzzle.isComplete &&
+      !_celebrating &&
+      exit == null;
+
+  /// Ends every running tile animation at its destination, running each
+  /// tile's arrival callback exactly once (the same code as a normal
+  /// arrival). Afterwards nothing is moving.
+  void _finishSettling() {
+    finishedEarly++;
+    for (final c in tiles.values) {
+      c.finishMove();
+    }
   }
 
   /// Shows the praise earned by the move that just settled, near the tiles
@@ -365,6 +440,15 @@ class PuzzleGame extends FlameGame
     final p = _pendingPraise;
     _pendingPraise = null;
     if (p == null || p.cells.isEmpty) return;
+    if (p.level == PraiseLevel.fantastic) {
+      // W5-P3: a brief gold outline and a few sparkles around the group.
+      groupCelebrations++;
+      add(
+        GroupCelebration([
+          for (final c in p.cells) area.cellRect(c),
+        ], reduceMotion: reduceMotion)..priority = (1 << 19) - 2,
+      );
+    }
     var bounds = area.cellRect(p.cells.first);
     for (final c in p.cells) {
       bounds = bounds.expandToInclude(area.cellRect(c));
@@ -377,6 +461,41 @@ class PuzzleGame extends FlameGame
       // 2026-11-30 board enlargement (it was 8.5 % of the smaller board).
       fontSize: (area.board.width * 0.076).clamp(20.0, 40.0),
     );
+  }
+
+  /// Starts the celebration when the board is solved and at rest. Called
+  /// when tiles settle and, as a safety net, every frame ([update]):
+  /// completion must always fire, however fast the final moves were.
+  void _celebrateIfSolved() {
+    if (_solvedHere &&
+        _puzzle.isComplete &&
+        _moving.isEmpty &&
+        celebration == null &&
+        exit == null &&
+        intro.isFinished) {
+      _startCelebration();
+    }
+  }
+
+  /// Whether a move in this game solved the board (a game created for an
+  /// already-solved board never celebrates again).
+  bool _solvedHere = false;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    if (!isLoaded || celebration != null || exit != null) return;
+    // Safety net: a tile left in [_moving] with no move running (nothing
+    // will ever report its arrival) is settled where it belongs.
+    final stuck = [
+      for (final c in _moving)
+        if (!c.isMoving) c,
+    ];
+    for (final c in stuck) {
+      c.position = _centreOf(_puzzle.cellOf(c.tile));
+      _onMoveDone(c);
+    }
+    _celebrateIfSolved();
   }
 
   void _startCelebration() {
@@ -441,10 +560,40 @@ class PuzzleGame extends FlameGame
     intents.onCompletionShown();
   }
 
+  // ---- Pause support (W5-P3) ------------------------------------------------
+
+  /// Ends any touch interaction before the game is paused (W5-P3): clears
+  /// press feedback, sends a dragged unit back to its cells (no move is
+  /// made). The board's logical state never changes.
+  void cancelInteraction() {
+    if (!isLoaded) return;
+    _clearPress();
+    if (_dragged != null) {
+      for (final t in _displaced) {
+        t.hovered = false;
+      }
+      _displaced = const [];
+      _hovered = null;
+      targetMarker
+        ..rect = null
+        ..groupRects = const [];
+      _dragPointer = null;
+      _dragFrom = null;
+      _dropCell = null;
+      _lastOver = null;
+      _cancel();
+    }
+  }
+
   // ---- Input (called by InputLayer) ----------------------------------------
 
   /// Pointer down: immediate press feedback on the tile (and its group).
   void handlePress(Vector2 point) {
+    if (!intro.isFinished) {
+      if (introSkippable) intro.fastForward();
+      return;
+    }
+    if (_canFinishSettling) _finishSettling();
     if (!inputEnabled || _dragged != null) return;
     _clearPress();
     final cell = area.cellAt(point.toOffset());
@@ -494,6 +643,7 @@ class PuzzleGame extends FlameGame
   }
 
   void handleDragStart(int pointer, Vector2 point) {
+    if (_canFinishSettling) _finishSettling();
     if (!inputEnabled || _dragged != null) return;
     final p = point.toOffset();
     final cell = area.cellAt(p);
@@ -526,6 +676,7 @@ class PuzzleGame extends FlameGame
         // another member.
         ..priority = (1 << 18) + _cellIndex(m);
     }
+    intents.onFeedback?.call(GameFeedback.pickup);
   }
 
   void handleDragUpdate(int pointer, Vector2 point) {
@@ -603,7 +754,7 @@ class PuzzleGame extends FlameGame
     final unit = _dragUnit.keys.toList();
     _dragged = null;
     _dragUnit = const {};
-    _moving += unit.length;
+    _moving.addAll(unit);
     for (final c in unit) {
       c.moveTo(
         _centreOf(_puzzle.cellOf(c.tile)),
@@ -614,7 +765,9 @@ class PuzzleGame extends FlameGame
             ..joinedSides = _restSidesOf(c)
             ..castsShadow = true
             ..priority = 1;
-          _moving--;
+          _moving.remove(c);
+          // Safety: a solved board always celebrates once settled.
+          if (_moving.isEmpty) _celebrateIfSolved();
         },
       );
     }
@@ -874,33 +1027,67 @@ class TileComponent extends PositionComponent {
   Picture? _back;
   Size? _backSize;
 
-  bool get isMoving => children.whereType<MoveEffect>().isNotEmpty;
+  /// The tile's current move, from the moment it is requested (W5-P3 fix:
+  /// a Flame effect added this frame is not yet among [children], so it
+  /// was invisible to [stopMoving] and [finishMove]).
+  MoveToEffect? _move;
+
+  bool get isMoving => _move != null;
 
   /// Completion callback of the current move; kept across [retarget].
   void Function()? _onArrive;
   bool get isGlowing => _glow > 0;
 
+  /// Cancels the current move where the tile is, without running its
+  /// arrival callback (the caller owns it: see [moveTo], [finishMove]).
   void stopMoving() {
-    for (final e in children.whereType<MoveEffect>().toList()) {
-      e.removeFromParent();
-    }
+    _move?.removeFromParent();
+    _move = null;
+    _moveTarget = null;
   }
 
+  /// Destination of the current move (W5-P1 [finishMove]).
+  Vector2? _moveTarget;
+
+  /// Ends the current move at its destination now and runs its arrival
+  /// callback exactly once (W5-P1). Returns false if the tile is not moving.
+  bool finishMove() {
+    final target = _moveTarget;
+    if (target == null || !isMoving) return false;
+    stopMoving();
+    position = target;
+    _arrive();
+    return true;
+  }
+
+  void _arrive() {
+    final done = _onArrive;
+    _onArrive = null;
+    done?.call();
+  }
+
+  /// Moves the tile to [centre]. A move still running is replaced, with its
+  /// arrival callback: the game tracks moving *tiles* (not callbacks), so a
+  /// replaced callback can never leave it waiting (W5-P3 fix).
   void moveTo(Vector2 centre, double duration, {void Function()? onDone}) {
     stopMoving();
     _onArrive = onDone;
-    add(
-      MoveToEffect(
-        centre,
-        EffectController(duration: duration, curve: Curves.easeInOutCubic),
-        onComplete: () {
-          position = centre;
-          final done = _onArrive;
-          _onArrive = null;
-          done?.call();
-        },
-      ),
+    _moveTarget = centre.clone();
+    late final MoveToEffect effect;
+    effect = MoveToEffect(
+      centre,
+      EffectController(duration: duration, curve: Curves.easeInOutCubic),
+      onComplete: () {
+        // Only the tile's current move may arrive (a replaced one is gone).
+        if (!identical(_move, effect)) return;
+        _move = null;
+        position = centre;
+        _moveTarget = null;
+        _arrive();
+      },
     );
+    _move = effect;
+    add(effect);
   }
 
   /// Sends an in-flight tile to a new centre without losing its callback.
@@ -909,10 +1096,52 @@ class TileComponent extends PositionComponent {
   /// Brief golden glow when the tile lands in its correct cell.
   void celebrateCorrect() => _glow = 1;
 
+  /// Seconds for a seam (the light tile edge) to fade out when tiles join,
+  /// or back in when they separate (W5-P3 "fuse").
+  static const seamFadeDuration = 0.35;
+
+  /// Opacity of the light tile edge on each side (top, right, bottom,
+  /// left): 1 drawn, 0 gone.
+  final List<double> _edge = [1, 1, 1, 1];
+
+  static const _sideBits = [sideTop, sideRight, sideBottom, sideLeft];
+
+  /// The light edge is drawn on loose and lifted tiles, never on a side
+  /// joined to another member of its group.
+  double _edgeTarget(int i) =>
+      (!correct || lifted) && joinedSides & _sideBits[i] == 0 ? 1 : 0;
+
+  /// Whether the tile is at rest, where seams fade instead of switching.
+  /// While the tile is flipping, pressed, lifted or moving, its edges
+  /// follow its state at once (the lift outline is unchanged).
+  bool get _resting => face >= 1 && !lifted && !pressed && !isMoving;
+
+  /// Current opacity of the light edge on [side] (a `side*` bit).
+  double edgeOpacity(int side) => _edge[_sideBits.indexOf(side)];
+
+  /// Whether a seam is still fading.
+  bool get seamsFading {
+    for (var i = 0; i < 4; i++) {
+      if (_edge[i] != _edgeTarget(i)) return true;
+    }
+    return false;
+  }
+
   @override
   void update(double dt) {
     super.update(dt);
     if (_glow > 0) _glow = math.max(0, _glow - dt / 0.6);
+    final step = dt / seamFadeDuration;
+    for (var i = 0; i < 4; i++) {
+      final target = _edgeTarget(i);
+      final e = _edge[i];
+      if (e == target) continue;
+      _edge[i] = !_resting
+          ? target
+          : e < target
+          ? math.min(target, e + step)
+          : math.max(target, e - step);
+    }
   }
 
   Picture _art(Size s) {
@@ -981,6 +1210,27 @@ class TileComponent extends PositionComponent {
     canvas.restore();
   }
 
+  /// The light tile edge, each side at its own opacity (W5-P3): a loose
+  /// tile at rest draws the full rectangle exactly as before; joined sides
+  /// fade out, and edges come back if tiles separate.
+  void _edges(Canvas canvas, Rect r) {
+    final base = style.tileEdge;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    if (_edge.every((e) => e == 1)) {
+      canvas.drawRect(r, paint..color = base);
+      return;
+    }
+    final corners = [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft];
+    for (var i = 0; i < 4; i++) {
+      final e = _edge[i];
+      if (e <= 0) continue;
+      paint.color = base.withValues(alpha: base.a * e);
+      canvas.drawLine(corners[i], corners[(i + 1) % 4], paint);
+    }
+  }
+
   /// A rectangle outline, leaving out [joinedSides] (a single tile draws
   /// the full rectangle, as before).
   void _outline(Canvas canvas, Rect r, Paint paint) {
@@ -1011,7 +1261,12 @@ class TileComponent extends PositionComponent {
       return;
     }
     final rect = Offset.zero & s;
-    final scale = lifted ? liftScale : (pressed ? 1.04 : 1.0);
+    // W5-P2: a correct tile "seats" with a quick swell-and-settle as its
+    // glow starts (first 0.25 s of the 0.6 s glow), so a fit feels physical.
+    final seat = _glow > 0.58
+        ? math.sin((1 - _glow) / 0.42 * math.pi) * 0.06
+        : 0.0;
+    final scale = lifted ? liftScale : (pressed ? 1.04 : 1.0 + seat);
     canvas.save();
     canvas.translate(s.width / 2, s.height / 2);
     canvas.scale(scale);
@@ -1025,16 +1280,7 @@ class TileComponent extends PositionComponent {
       );
     }
     canvas.drawPicture(_art(s));
-    if (!correct || lifted) {
-      _outline(
-        canvas,
-        rect.deflate(0.5),
-        Paint()
-          ..color = style.tileEdge
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
-    }
+    _edges(canvas, rect.deflate(0.5));
     if (hovered) {
       canvas.drawRect(rect, Paint()..color = style.targetGlow);
     }
@@ -1065,5 +1311,126 @@ class TileComponent extends PositionComponent {
       );
     }
     canvas.restore();
+  }
+}
+
+/// The first large group's moment (W5-P3, with the existing Fantastic!
+/// praise): a soft gold outline around the group and a few small sparkles
+/// that drift outward, fading out in about a second. Presentation only.
+/// With reduced motion: the outline alone, without sparkles.
+class GroupCelebration extends Component {
+  GroupCelebration(this.cells, {this.reduceMotion = false})
+    : _outline = _outerEdges(cells),
+      _sparks = reduceMotion ? const [] : _sparkPoints(cells);
+
+  final List<Rect> cells;
+  final bool reduceMotion;
+
+  /// Total length in seconds.
+  static const duration = 1.1;
+
+  final Path _outline;
+  final List<(Offset, Offset)> _sparks;
+  double t = 0;
+
+  static const _gold = Color(0xFFFFC845);
+
+  /// The group's outer edges (no inner lines), like the target marker.
+  static Path _outerEdges(List<Rect> cells) {
+    final set = cells.toSet();
+    final path = Path();
+    for (final r in set) {
+      void side(Rect n, Offset a, Offset b) {
+        if (set.contains(n)) return;
+        path
+          ..moveTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy);
+      }
+
+      side(r.shift(Offset(0, -r.height)), r.topLeft, r.topRight);
+      side(r.shift(Offset(r.width, 0)), r.topRight, r.bottomRight);
+      side(r.shift(Offset(0, r.height)), r.bottomRight, r.bottomLeft);
+      side(r.shift(Offset(-r.width, 0)), r.bottomLeft, r.topLeft);
+    }
+    return path;
+  }
+
+  /// Up to ten sparkles on the outer corners, each with an outward
+  /// direction (from the group's centre).
+  static List<(Offset, Offset)> _sparkPoints(List<Rect> cells) {
+    var bounds = cells.first;
+    for (final r in cells) {
+      bounds = bounds.expandToInclude(r);
+    }
+    final centre = bounds.center;
+    final set = cells.toSet();
+    final points = <Offset>[];
+    for (final r in set) {
+      final up = set.contains(r.shift(Offset(0, -r.height)));
+      final down = set.contains(r.shift(Offset(0, r.height)));
+      final left = set.contains(r.shift(Offset(-r.width, 0)));
+      final right = set.contains(r.shift(Offset(r.width, 0)));
+      if (!up && !left) points.add(r.topLeft);
+      if (!up && !right) points.add(r.topRight);
+      if (!down && !right) points.add(r.bottomRight);
+      if (!down && !left) points.add(r.bottomLeft);
+    }
+    final step = math.max(1, (points.length / 10).ceil());
+    return [
+      for (var i = 0; i < points.length; i += step)
+        (points[i], _unit(points[i] - centre)),
+    ];
+  }
+
+  static Offset _unit(Offset o) {
+    final d = o.distance;
+    return d == 0 ? const Offset(0, -1) : o / d;
+  }
+
+  @override
+  void update(double dt) {
+    t += dt;
+    if (t >= duration) removeFromParent();
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final p = (t / duration).clamp(0.0, 1.0);
+    // Quick rise, short hold, smooth fade.
+    final a = p < 0.15
+        ? p / 0.15
+        : p < 0.45
+        ? 1.0
+        : 1 - Curves.easeInOut.transform((p - 0.45) / 0.55);
+    if (a <= 0) return;
+    canvas.drawPath(
+      _outline,
+      Paint()
+        ..color = _gold.withValues(alpha: 0.55 * a)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawPath(
+      _outline,
+      Paint()
+        ..color = _gold.withValues(alpha: a)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeJoin = StrokeJoin.round,
+    );
+    final spark = Paint()..color = const Color(0xFFFFF4D6).withValues(alpha: a);
+    for (final (at, dir) in _sparks) {
+      final size = 5 * math.sin(math.pi * p) + 1;
+      final c = at + dir * (14 * Curves.easeOut.transform(p));
+      final star = Path()
+        ..moveTo(c.dx, c.dy - size)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx + size, c.dy)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy + size)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx - size, c.dy)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy - size)
+        ..close();
+      canvas.drawPath(star, spark);
+    }
   }
 }

@@ -1,7 +1,9 @@
+import '../artwork/artwork_registry.dart';
+import '../state/puzzle_difficulty.dart';
 import 'level.dart';
 import 'level_catalogue.dart';
+import 'scoring.dart';
 import 'world.dart';
-import '../state/puzzle_difficulty.dart';
 
 /// Card rarity (PRD CC-02). **Provisional** assignment (Q-002 open):
 /// Normal levels give common cards, Hard levels rare cards, and each
@@ -28,6 +30,12 @@ final class CollectibleCard {
 
   /// Stable id: the level key, e.g. `sunnyMeadows-01`.
   final String id;
+
+  /// The card's name (W5-P2): its picture's title, e.g. "Puffin Clifftop".
+  /// Levels without an approved picture use the location name and number.
+  String get name =>
+      artworkSourceForLevel(level)?.title ??
+      '${level.world.title} ${level.number}';
   final LevelId level;
   final CardRarity rarity;
 
@@ -59,10 +67,23 @@ final List<CollectibleCard> allCards = List.unmodifiable([
 
 /// Result of a completion (shown on the completion card).
 final class CompletionReward {
-  const CompletionReward({required this.card, required this.isNew});
+  const CompletionReward({
+    required this.card,
+    required this.isNew,
+    this.result,
+  });
 
   final CollectibleCard card;
+
+  /// Stars, score and coins earned (W5-P2).
+  final PuzzleResult? result;
 
   /// False on a replay of a level whose card is already collected.
   final bool isNew;
 }
+
+/// A location whose pictures are not ready yet (W5-P2): it has no approved
+/// picture for any level. Shown as "Coming soon"; players are never sent
+/// into its temporary pictures.
+bool isComingSoon(WorldId world) =>
+    levelsOf(world).every((c) => artworkSourceForLevel(c.id) == null);

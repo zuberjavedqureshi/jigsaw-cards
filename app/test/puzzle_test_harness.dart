@@ -4,7 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jigsaw_cards/artwork/artwork_source.dart';
 import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
 import 'package:jigsaw_cards/artwork/temporary_artwork.dart';
+import 'package:jigsaw_cards/feedback/haptics.dart';
+import 'package:jigsaw_cards/feedback/sounds.dart';
 import 'package:jigsaw_cards/game/praise/praise_rules.dart';
+import 'package:jigsaw_cards/progression/progress.dart';
+import 'package:jigsaw_cards/state/settings.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/game/puzzle_game.dart';
 import 'package:jigsaw_cards/state/praise_settings.dart';
@@ -141,6 +145,13 @@ Future<Harness> pumpPuzzle(
   int seed = testSeed,
   bool waitForIntro = true,
   PraiseRules? praiseRules,
+  // W5-P1: player settings (default: the app defaults) and a recorder for
+  // game haptics (no platform calls in tests).
+  SettingsData? settings,
+  List<HapticKind>? hapticLog,
+  List<GameSound>? soundLog,
+  // W5-P3: the play-time clock (default: the real one).
+  DateTime Function()? clock,
 }) async {
   tester.view
     ..physicalSize = size
@@ -154,6 +165,13 @@ Future<Harness> pumpPuzzle(
       puzzleSeedSourceProvider.overrideWithValue(seeds),
       if (praiseRules != null)
         praiseRulesProvider.overrideWithValue(praiseRules),
+      if (settings != null)
+        settingsStoreProvider.overrideWithValue(
+          MemoryProgressStore(settings.encode()),
+        ),
+      hapticPlayerProvider.overrideWithValue((k) async => hapticLog?.add(k)),
+      soundPlayerProvider.overrideWithValue((s) async => soundLog?.add(s)),
+      if (clock != null) playClockProvider.overrideWithValue(clock),
     ],
   );
   addTearDown(container.dispose);

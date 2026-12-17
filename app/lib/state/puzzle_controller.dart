@@ -118,6 +118,22 @@ final puzzleSeedSourceProvider = Provider<PuzzleSeedSource>(
   (ref) => RandomPuzzleSeedSource(),
 );
 
+/// The clock play time is measured with (W5-P3); replaceable in tests.
+final playClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Ids of the tiles in their correct cell (tile `c` belongs in cell `c`).
+Set<int> correctTileIds(PicturePuzzle p) => {
+  for (var c = 0; c < p.arrangement.length; c++)
+    if (p.arrangement[c] == c) c,
+};
+
+/// Ids of the tiles not in their correct cell: on an attempt's starting
+/// board, the tiles that can earn progress (W5-P3 fix).
+Set<int> misplacedTileIds(PicturePuzzle p) => {
+  for (var c = 0; c < p.arrangement.length; c++)
+    if (p.arrangement[c] != c) p.arrangement[c],
+};
+
 @immutable
 class PuzzleState {
   const PuzzleState({
@@ -129,6 +145,9 @@ class PuzzleState {
     this.level = LevelId.first,
     this.replay = false,
     this.reward,
+    this.earnedIds,
+    this.eligibleIds,
+    this.elapsed = Duration.zero,
   });
 
   final int seed;
@@ -153,6 +172,41 @@ class PuzzleState {
   /// The reward of this puzzle, set when it is completed.
   final CompletionReward? reward;
 
+  /// The earned tiles as stored; null for none yet. Read [earned].
+  final Set<int>? earnedIds;
+
+  /// The tiles that can earn progress in this attempt, fixed when it
+  /// starts: those NOT in their correct cell on the starting board. Tiles
+  /// correct from the start never count. Null only for a state built
+  /// without one (then: the tiles misplaced on [puzzle]). Read [eligible].
+  final Set<int>? eligibleIds;
+
+  Set<int> get eligible => eligibleIds ?? misplacedTileIds(puzzle);
+
+  /// Cumulative progress of this attempt (W5-P3): every eligible tile that
+  /// has reached its correct cell at some point. It only grows; a tile
+  /// counts once, however often it is moved away and back, so it cannot be
+  /// farmed. It is motivation only: completion needs the solved board.
+  Set<int> get earned => earnedIds ?? const {};
+
+  int get earnedCount => earned.length;
+
+  /// Progress bar total: the attempt's eligible tiles.
+  int get progressTotal => eligible.length;
+
+  /// Progress bar value: earned tiles, held below [progressTotal] until the
+  /// board is solved (every eligible tile may have been home once while
+  /// the board is still unsolved); exactly [progressTotal] when solved.
+  int get progressShown {
+    if (isComplete) return progressTotal;
+    final cap = progressTotal > 0 ? progressTotal - 1 : 0;
+    return earnedCount < cap ? earnedCount : cap;
+  }
+
+  /// Active play time banked so far (pause and background excluded). The
+  /// controller adds the running part ([PuzzleController.elapsedNow]).
+  final Duration elapsed;
+
   /// Board difficulty of [level], from the level catalogue (the only
   /// source of the board size).
   PuzzleDifficulty get difficulty => levelConfigFor(level).difficulty;
@@ -166,6 +220,8 @@ class PuzzleState {
     int? swaps,
     bool? showCompletion,
     CompletionReward? reward,
+    Set<int>? earned,
+    Duration? elapsed,
   }) => PuzzleState(
     seed: seed,
     round: round,
@@ -175,6 +231,9 @@ class PuzzleState {
     level: level,
     replay: replay,
     reward: reward ?? this.reward,
+    earnedIds: earned ?? earnedIds,
+    eligibleIds: eligibleIds,
+    elapsed: elapsed ?? this.elapsed,
   );
 }
 
@@ -191,7 +250,13 @@ class PuzzleController extends Notifier<PuzzleState> {
     // before a seed is read or a puzzle is created.
     _sourceFor(level);
     final seed = ref.read(initialSeedProvider);
-    return PuzzleState(seed: seed, puzzle: _shuffle(seed, level), level: level);
+    final puzzle = _shuffle(seed, level);
+    return PuzzleState(
+      seed: seed,
+      puzzle: puzzle,
+      level: level,
+      eligibleIds: Set.unmodifiable(misplacedTileIds(puzzle)),
+    );
   }
 
   /// The picture source of [level]; throws the standard "not playable"
@@ -213,8 +278,7 @@ class PuzzleController extends Notifier<PuzzleState> {
   SwapOutcome swap(GridCell from, GridCell to) {
     final outcome = state.puzzle.swap(from, to);
     if (outcome case TilesSwapped(:final puzzle)) {
-      state = state.copyWith(puzzle: puzzle, swaps: state.swaps + 1);
-      _afterMove();
+      _moved(puzzle);
     }
     return outcome;
   }
@@ -225,11 +289,73 @@ class PuzzleController extends Notifier<PuzzleState> {
   GroupMoveOutcome moveTile(GridCell from, GridCell to) {
     final outcome = state.puzzle.moveGroup(from, to);
     if (outcome case GroupMoved(:final puzzle)) {
-      state = state.copyWith(puzzle: puzzle, swaps: state.swaps + 1);
-      _afterMove();
+      _moved(puzzle);
     }
     return outcome;
   }
+
+  /// A move was made: the new board, one more move, any eligible tile that
+  /// is correct now joins the earned set (which never shrinks) and the
+  /// play time is banked, all in one state update (one rebuild per move).
+  void _moved(PicturePuzzle puzzle) {
+    final eligible = state.eligible;
+    state = state.copyWith(
+      puzzle: puzzle,
+      swaps: state.swaps + 1,
+      earned: Set.unmodifiable({
+        ...state.earned,
+        ...correctTileIds(puzzle).where(eligible.contains),
+      }),
+      elapsed: _bankedElapsed(running: !puzzle.isComplete),
+    );
+    _afterMove();
+  }
+
+  // ---- Play time (W5-P3) -----------------------------------------------
+
+  /// When the running part of the play time started; null while stopped.
+  DateTime? _since;
+
+  DateTime _now() => ref.read(playClockProvider)();
+
+  /// Play time so far, including the running part.
+  Duration get elapsedNow =>
+      state.elapsed +
+      (_since == null ? Duration.zero : _now().difference(_since!));
+
+  /// Starts (or keeps) the play clock. The screen calls it when the
+  /// introduction has finished, on Resume and when the app returns.
+  void startClock() {
+    if (state.isComplete || _since != null) return;
+    _since = _now();
+  }
+
+  /// Stops the play clock (pause, background, leaving) and saves the time
+  /// with the unfinished puzzle.
+  void stopClock() {
+    if (_since == null) return;
+    _bankTime(running: false);
+    if (!state.isComplete) _saveSnapshot();
+  }
+
+  /// Adds the running part to [PuzzleState.elapsed].
+  void _bankTime({required bool running}) {
+    if (_since == null) return;
+    state = state.copyWith(elapsed: _bankedElapsed(running: running));
+  }
+
+  /// The play time with the running part added; restarts (or stops) the
+  /// running part. Does not change [state].
+  Duration _bankedElapsed({required bool running}) {
+    final since = _since;
+    if (since == null) return state.elapsed;
+    final now = _now();
+    _since = running ? now : null;
+    return state.elapsed + now.difference(since);
+  }
+
+  /// A new attempt starts with a stopped clock.
+  void _resetClock() => _since = null;
 
   ProgressNotifier get _progress => ref.read(progressProvider.notifier);
 
@@ -240,7 +366,9 @@ class PuzzleController extends Notifier<PuzzleState> {
   void _afterMove() {
     if (state.isComplete) {
       if (state.reward == null) {
-        state = state.copyWith(reward: _progress.complete(state.level));
+        state = state.copyWith(
+          reward: _progress.complete(state.level, moves: state.swaps),
+        );
       }
     } else {
       _saveSnapshot();
@@ -254,6 +382,9 @@ class PuzzleController extends Notifier<PuzzleState> {
       swaps: state.swaps,
       seed: state.seed,
       replay: state.replay,
+      earned: state.earned.toList()..sort(),
+      eligible: state.eligible.toList()..sort(),
+      elapsedMs: state.elapsed.inMilliseconds,
     ),
   );
 
@@ -278,22 +409,40 @@ class PuzzleController extends Notifier<PuzzleState> {
       seed = source.nextSeed();
       puzzle = _shuffle(seed, level);
     }
+    _resetClock();
     state = PuzzleState(
       seed: seed,
       round: state.round + 1,
       puzzle: puzzle,
       level: level,
       replay: ref.read(progressProvider).isCompleted(level),
+      eligibleIds: Set.unmodifiable(misplacedTileIds(puzzle)),
     );
     _saveSnapshot();
   }
 
+  /// Restarts the current, unfinished puzzle from the pause panel (W5-P3)
+  /// by the existing rules: a first play starts again from the level's
+  /// deterministic first-play layout ([start]); a replay gets a fresh
+  /// shuffle ([newPuzzle]). Moves start again from 0; the new board is
+  /// saved. Does nothing once the puzzle is complete.
+  void restart() {
+    if (state.isComplete) return;
+    if (state.replay) {
+      newPuzzle();
+    } else {
+      start(state.level);
+    }
+  }
+
   /// Opens [level] from level selection: resumes its unfinished puzzle if
   /// one was saved, otherwise starts it (a replay if it is completed).
-  void play(LevelId level) {
+  /// Returns true if a saved puzzle was resumed.
+  bool play(LevelId level) {
     final saved = ref.read(progressProvider).inProgress[level];
-    if (saved != null && resume(level, saved)) return;
+    if (saved != null && resume(level, saved)) return true;
     start(level, replay: ref.read(progressProvider).isCompleted(level));
+    return false;
   }
 
   /// Restores a saved unfinished puzzle. Returns false (and changes
@@ -313,6 +462,8 @@ class PuzzleController extends Notifier<PuzzleState> {
       return false;
     }
     if (puzzle.isComplete) return false;
+    final eligible = _eligibleOf(level, saved);
+    _resetClock();
     state = PuzzleState(
       seed: saved.seed,
       round: state.round + 1,
@@ -320,9 +471,28 @@ class PuzzleController extends Notifier<PuzzleState> {
       swaps: saved.swaps,
       level: level,
       replay: saved.replay,
+      // Earned progress survives the save: always within the eligible
+      // tiles, and including the eligible tiles correct now (a save from
+      // before W5-P3 kept no earned list).
+      eligibleIds: Set.unmodifiable(eligible),
+      earnedIds: Set.unmodifiable(
+        {
+          ...?saved.earned,
+          ...correctTileIds(puzzle),
+        }.where(eligible.contains).toSet(),
+      ),
+      elapsed: Duration(milliseconds: saved.elapsedMs),
     );
     return true;
   }
+
+  /// The eligible tiles of a saved attempt. Saves since this fix store
+  /// them. Older saves did not, but stored the attempt's seed, and the
+  /// seeded shuffle is deterministic: its starting board is rebuilt from
+  /// the seed (the first-play seed or the replay's random seed), so the
+  /// same tiles are eligible as when the attempt began.
+  Set<int> _eligibleOf(LevelId level, PuzzleSnapshot saved) =>
+      saved.eligible?.toSet() ?? misplacedTileIds(_shuffle(saved.seed, level));
 
   /// Starts [level] afresh. A first play uses the level's deterministic
   /// [firstPlaySeed]; a [replay] uses a fresh random seed. A level that is
@@ -333,12 +503,15 @@ class PuzzleController extends Notifier<PuzzleState> {
     final seed = replay
         ? ref.read(puzzleSeedSourceProvider).nextSeed()
         : firstPlaySeed(level);
+    _resetClock();
+    final puzzle = _shuffle(seed, level);
     state = PuzzleState(
       seed: seed,
       round: state.round + 1,
-      puzzle: _shuffle(seed, level),
+      puzzle: puzzle,
       level: level,
       replay: replay,
+      eligibleIds: Set.unmodifiable(misplacedTileIds(puzzle)),
     );
     _saveSnapshot();
   }

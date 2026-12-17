@@ -89,31 +89,31 @@ void main() {
     expect(p.lineWidth, closeTo(3.4, 1e-9));
   });
 
-  testWidgets('the puzzle screen uses the patterned violet backdrop', (
+  testWidgets('the puzzle screen uses the evening backdrop (W5-P3)', (
     tester,
   ) async {
     await pumpPuzzle(tester);
+    // W5-P3: the violet pattern is replaced by the album's evening blue,
+    // without the blurred artwork so the board picture stands alone.
+    expect(find.byKey(const Key('sunlit_background')), findsNothing);
+    expect(find.byKey(const Key('backdrop_pattern')), findsNothing);
+    final backdrop = find.byKey(const Key('world_backdrop'));
+    expect(backdrop, findsOneWidget);
+    expect(find.byKey(const Key('backdrop_artwork')), findsNothing);
     final box = tester.widget<DecoratedBox>(
-      find.byKey(const Key('sunlit_background')),
+      find.byKey(const Key('backdrop_gradient')),
     );
-    final deco = box.decoration as BoxDecoration;
-    expect(deco.color, Sunlit.backdrop);
-    expect(deco.gradient, isNull, reason: 'flat base, no gradient');
-    final pattern = find.byKey(const Key('backdrop_pattern'));
+    final gradient = (box.decoration as BoxDecoration).gradient!;
+    expect(gradient.colors, contains(Sunlit.evening));
     expect(
-      tester.widget<CustomPaint>(pattern).painter,
-      isA<BackdropPatternPainter>(),
-    );
-    // The pattern covers the whole screen, behind and around the board.
-    expect(
-      tester.getSize(pattern),
+      tester.getSize(backdrop),
       tester.view.physicalSize / tester.view.devicePixelRatio,
     );
-    final title = tester.widget<Text>(find.byKey(const Key('title')));
-    // World Journey (W1): the header names the world; the picture is
-    // still Sunny Castle.
-    expect(title.data, 'Wanderwick');
-    expect(title.style!.color, Sunlit.onBackdrop);
+    // The slim header: pause and progress only; no world title, no peek.
+    expect(find.byKey(const Key('title')), findsNothing);
+    expect(find.byKey(const Key('puzzle_pause')), findsOneWidget);
+    expect(find.byKey(const Key('progress')), findsOneWidget);
+    expect(find.byKey(const Key('peek')), findsNothing);
     final hint = tester.widget<Text>(find.byKey(const Key('hint')));
     expect(hint.style!.color, Sunlit.onBackdrop);
   });

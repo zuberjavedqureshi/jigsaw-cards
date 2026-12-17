@@ -1,11 +1,14 @@
-import 'package:flame/game.dart';
+import 'package:flame/game.dart' show GameWidget;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_domain/puzzle_domain.dart' show GridCell;
 
 import '../artwork/artwork_source.dart';
 import '../artwork/puzzle_artwork.dart';
 import '../artwork/raster_artwork.dart';
+import '../feedback/haptics.dart';
+import '../feedback/sounds.dart';
 import '../game/intro/intro_timeline.dart';
 import '../game/puzzle_game.dart';
 import '../game/puzzle_game_bridge.dart';
@@ -14,11 +17,42 @@ import '../progression/level.dart';
 import '../progression/progression_rules.dart';
 import '../state/praise_settings.dart';
 import '../state/puzzle_controller.dart';
+import '../state/puzzle_difficulty.dart';
+import '../state/settings.dart';
+import 'journey_screens.dart';
+import 'level_complete.dart';
+import 'puzzle_hud.dart';
 import 'sunlit_theme.dart';
+import 'world_backdrop.dart';
 
 /// The puzzle screen: a slim header and the Flame board, which fills the
 /// rest of the safe area. All communication with the game goes through
 /// [PuzzleGameView.syncPuzzle] and [PuzzleGameIntents] (ADR-0001).
+/// The attempt (its [PuzzleState.round]) that opens with the Hard level
+/// intro (W5-P3), or null. Set by [playLevel] only.
+final hardIntroRoundProvider = NotifierProvider<HardIntroRound, int?>(
+  HardIntroRound.new,
+);
+
+class HardIntroRound extends Notifier<int?> {
+  @override
+  int? build() => null;
+
+  void set(int? round) => state = round;
+}
+
+/// Opens [level] for play from Home, the level list or Next: resumes its
+/// saved puzzle or starts it. A Hard level that starts afresh opens with
+/// the Hard level intro; a resumed one does not (nor do Restart and
+/// Resume, which do not come through here).
+void playLevel(WidgetRef ref, LevelId level) {
+  final resumed = ref.read(puzzleControllerProvider.notifier).play(level);
+  final s = ref.read(puzzleControllerProvider);
+  ref
+      .read(hardIntroRoundProvider.notifier)
+      .set(!resumed && s.difficulty == PuzzleDifficulty.hard ? s.round : null);
+}
+
 class PuzzleScreen extends ConsumerStatefulWidget {
   const PuzzleScreen({super.key});
 
@@ -26,8 +60,12 @@ class PuzzleScreen extends ConsumerStatefulWidget {
   ConsumerState<PuzzleScreen> createState() => _PuzzleScreenState();
 }
 
-class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
+class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
+    with WidgetsBindingObserver {
   PuzzleGame? _game;
+
+  /// The pause panel is open and the game engine is paused (W5-P3).
+  bool _paused = false;
   int? _gameRound;
   PuzzleArtwork? _gameArtwork;
 
@@ -41,6 +79,20 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
   /// exists: further taps are ignored and sequences never overlap (GP-40).
   bool _transitioning = false;
 
+  // ---- Emoji milestones (W5-P3) -------------------------------------------
+
+  final _flightLayer = GlobalKey<MilestoneFlightLayerState>();
+  final _gameBox = GlobalKey();
+  final List<GlobalKey> _slotKeys = [
+    for (var i = 0; i < progressMilestones.length; i++) GlobalKey(),
+  ];
+
+  /// Milestones of this attempt whose flight has started (each flies once).
+  final Set<int> _launched = {};
+
+  /// Milestones flying to their slot now (reached, not yet collected).
+  final Set<int> _flying = {};
+
   PuzzleController get _controller =>
       ref.read(puzzleControllerProvider.notifier);
 
@@ -51,6 +103,7 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
       _gameRound = s.round;
       _gameArtwork = artwork;
       _transitioning = false;
+      final settings = ref.read(settingsProvider);
       // Explicit initial sync: the game starts from the current puzzle.
       _game = PuzzleGame(
         puzzle: s.puzzle,
@@ -59,14 +112,44 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
         introTiming: IntroTiming.forCellCount(s.puzzle.grid.cellCount),
         praiseRules: ref.read(praiseRulesProvider),
         reduceMotion: MediaQuery.disableAnimationsOf(context),
+        // W5-P1: skippable only after one introduction was seen in full.
+        introSkippable: settings.introSeen,
+        quickFollowUp: settings.quickFollowUp,
         intents: PuzzleGameIntents(
           onSwapRequested: (from, to) => _controller.moveTile(from, to),
           onSwapSettled: () {},
           onCompletionShown: () => _controller.completionShown(),
+          onIntroFinished: () {
+            ref.read(settingsProvider.notifier).markIntroSeen();
+            _startClock();
+          },
+          onFeedback: (f) {
+            playGameHaptic(ref, f);
+            playGameSound(ref, soundFor(f));
+          },
         ),
       );
+      // The Hard level intro plays first: the board (and its deal) waits.
+      if (_hardIntroFor(s.round)) _game!.pauseEngine();
     }
     return _game!;
+  }
+
+  // ---- Hard level intro (W5-P3) -------------------------------------------
+
+  /// Whether attempt [round] opens with the Hard level intro now.
+  bool _hardIntroFor(int round) => ref.read(hardIntroRoundProvider) == round;
+
+  /// The intro reveals the board: the game (its deal, then input and the
+  /// play clock) starts.
+  void _hardIntroReveal() {
+    if (!_paused) _game?.resumeEngine();
+  }
+
+  /// The intro has finished or was skipped.
+  void _hardIntroDone() {
+    _hardIntroReveal();
+    ref.read(hardIntroRoundProvider.notifier).set(null);
   }
 
   /// Next puzzle: hide the card, clear the board, then start a new puzzle,
@@ -83,13 +166,10 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
   void _nextLevel(LevelId next) {
     if (_transitioning) return;
     setState(() => _transitioning = true);
-    void go() => _controller.play(next);
+    void go() => playLevel(ref, next);
     final started = _game?.playExit(go) ?? false;
     if (!started) go();
   }
-
-  /// Back to level selection (only when the screen was opened from it).
-  void _leave() => Navigator.of(context).maybePop();
 
   /// Keeps this screen's own handle to [loaded] (see [_held]).
   RasterArtwork _hold(RasterArtwork loaded) {
@@ -113,7 +193,129 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Play time only runs while the app is in front: leaving it stops the
+  /// clock; coming back restarts it unless the pause panel is open.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startClock();
+    } else {
+      _controller.stopClock();
+    }
+  }
+
+  // ---- Play time (W5-P3) --------------------------------------------------
+
+  /// Starts the play clock if the player can play now: the introduction
+  /// has finished, nothing is paused and the puzzle is not complete.
+  void _startClock() {
+    final game = _game;
+    if (_paused || game == null || !game.isLoaded) return;
+    if (!game.intro.isFinished) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    _controller.startClock();
+  }
+
+  // ---- Pause (W5-P3) ------------------------------------------------------
+
+  /// Opens the pause panel: ends any touch on the board (a dragged tile
+  /// glides back; no move is made), stops the play clock and pauses the
+  /// engine. Opening it again while open does nothing.
+  void _openPause() {
+    if (_paused || ref.read(puzzleControllerProvider).isComplete) return;
+    // During the Hard level intro, back skips the intro instead.
+    if (_hardIntroFor(ref.read(puzzleControllerProvider).round)) {
+      _hardIntroDone();
+      return;
+    }
+    _game?.cancelInteraction();
+    _game?.pauseEngine();
+    _controller.stopClock();
+    setState(() => _paused = true);
+  }
+
+  /// Closes the panel and resumes the same board, move count and clock.
+  void _resume() {
+    if (!_paused) return;
+    _game?.resumeEngine();
+    setState(() => _paused = false);
+    _startClock();
+  }
+
+  /// Restart by the existing rules ([PuzzleController.restart]); the new
+  /// puzzle's game starts running with its introduction.
+  void _restart() {
+    _game?.resumeEngine();
+    setState(() => _paused = false);
+    _controller.restart();
+  }
+
+  /// Back to the level list; progress (with the play time) is saved.
+  void _levels() {
+    _controller.stopClock();
+    final world = ref.read(puzzleControllerProvider).level.world;
+    returnToLevels(context, world);
+  }
+
+  // ---- Emoji milestones (W5-P3) -------------------------------------------
+
+  /// A move changed the earned progress: every milestone reached by it for
+  /// the first time in this attempt flies from the newly placed tile to
+  /// its slot. Rebuilds never trigger this (it reacts to state changes),
+  /// and each milestone flies at most once per attempt.
+  void _onProgress(PuzzleState prev, PuzzleState next) {
+    final before = milestonesReached(prev.progressShown, prev.progressTotal);
+    final after = milestonesReached(next.progressShown, next.progressTotal);
+    final fresh = [
+      for (var i = 0; i < after.length; i++)
+        if (after[i] && !before[i] && _launched.add(i)) i,
+    ];
+    if (fresh.isEmpty) return;
+    final layer = _flightLayer.currentState;
+    final newTiles = next.earned.difference(prev.earned);
+    final from = _tileCentre(next, newTiles.isEmpty ? null : newTiles.last);
+    if (MediaQuery.disableAnimationsOf(context) ||
+        layer == null ||
+        from == null) {
+      return; // collected at once
+    }
+    for (final i in fresh) {
+      final slot = _slotKeys[i].currentContext?.findRenderObject();
+      if (slot is! RenderBox || !slot.hasSize) continue;
+      setState(() => _flying.add(i));
+      layer.launch(
+        i,
+        from,
+        slot.localToGlobal(slot.size.center(Offset.zero)),
+        () {
+          if (mounted) setState(() => _flying.remove(i));
+        },
+      );
+    }
+  }
+
+  /// Global centre of the cell where tile [id] belongs (it has just landed
+  /// there), or of the board; null before the game is laid out.
+  Offset? _tileCentre(PuzzleState s, int? id) {
+    final game = _game;
+    final box = _gameBox.currentContext?.findRenderObject();
+    if (game == null || !game.isLoaded || box is! RenderBox) return null;
+    final cols = s.puzzle.grid.columns;
+    final rect = id == null
+        ? game.area.board
+        : game.area.cellRect(GridCell(id ~/ cols, id % cols));
+    return box.localToGlobal(rect.center);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _held?.dispose();
     _held = null;
     super.dispose();
@@ -124,9 +326,23 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
     ref.listen(puzzleControllerProvider, (prev, next) {
       if (prev != null && prev.round == next.round) {
         _game?.syncPuzzle(next.puzzle);
+        if (next.progressShown > prev.progressShown) _onProgress(prev, next);
+      } else {
+        // A new attempt: its milestones start uncollected.
+        _launched.clear();
+        _flying.clear();
       }
     });
-    final s = ref.watch(puzzleControllerProvider);
+    // Rebuilt only when the attempt, level or completion changes (W5-P3
+    // lag fix): a move rebuilds the header alone (see [_frame]), not the
+    // backdrop, the game widget and the overlays.
+    ref.watch(
+      puzzleControllerProvider.select(
+        (s) => (s.round, s.level, s.showCompletion, s.isComplete),
+      ),
+    );
+    ref.watch(hardIntroRoundProvider);
+    final s = ref.read(puzzleControllerProvider);
     // The current puzzle's picture. Code-drawn pictures are ready at once
     // (unchanged behaviour); raster pictures are loaded first (W4-R3).
     final PuzzleArtwork artwork;
@@ -151,43 +367,100 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen> {
         }
     }
     final game = _gameFor(s, artwork);
+    final next = nextLevel(s.level);
+    // Never into a "coming soon" location's temporary pictures: the last
+    // level of a location leads to its completion.
+    final canNext = next != null && !isComingSoon(next.world);
 
     return _frame(
       s,
-      Stack(
-        children: [
-          Positioned.fill(
-            child: GameWidget(key: ValueKey('game_${s.round}'), game: game),
-          ),
-          if (s.showCompletion && !_transitioning)
-            Positioned.fill(
-              child: _CompletionOverlay(
-                artwork: artwork,
-                swaps: s.swaps,
-                reward: s.reward,
-                onNextPuzzle: _nextPuzzle,
-                onNextLevel: switch (nextLevel(s.level)) {
-                  final next? => () => _nextLevel(next),
-                  null => null,
-                },
-                onLevels: Navigator.of(context).canPop() ? _leave : null,
-              ),
-            ),
-        ],
+      KeyedSubtree(
+        key: _gameBox,
+        child: GameWidget(key: ValueKey('game_${s.round}'), game: game),
       ),
+      completion: s.showCompletion && !_transitioning
+          ? LevelCompleteScreen(
+              artwork: artwork,
+              level: s.level,
+              moves: s.swaps,
+              elapsed: s.elapsed,
+              reward: s.reward,
+              onPlayAgain: _nextPuzzle,
+              nextIsWorldComplete: !canNext,
+              onNext: canNext
+                  ? () => _nextLevel(next)
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            WorldCompleteScreen(world: s.level.world),
+                      ),
+                    ),
+            )
+          : null,
     );
   }
 
-  /// The screen layout around [board]: background, header, board area.
-  Widget _frame(PuzzleState s, Widget board) => SunlitBackground(
-    child: SafeArea(
-      child: Column(
+  /// The screen layout around [board] (W5-P3): the evening backdrop
+  /// (without artwork, so nothing competes with the picture), the slim
+  /// header, the board area with the milestone flights over it, and, when
+  /// paused, the pause panel over all of it; the Level completed screen
+  /// replaces everything. The system back button opens the pause panel
+  /// (and closes it again); once the level is completed, it leaves as
+  /// before.
+  Widget _frame(PuzzleState s, Widget board, {Widget? completion}) => PopScope(
+    canPop: s.showCompletion,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) return;
+      _paused ? _resume() : _openPause();
+    },
+    child: WorldBackdrop(
+      world: s.level.world,
+      showArtwork: false,
+      child: Stack(
         children: [
-          _Header(
-            state: s,
-            onBack: Navigator.of(context).canPop() ? _leave : null,
+          SafeArea(
+            child: Column(
+              children: [
+                Consumer(
+                  builder: (context, ref, _) {
+                    final s = ref.watch(puzzleControllerProvider);
+                    return PuzzleHeader(
+                      state: s,
+                      collected: [
+                        for (final (i, r) in milestonesReached(
+                          s.progressShown,
+                          s.progressTotal,
+                        ).indexed)
+                          r && !_flying.contains(i),
+                      ],
+                      slotKeys: _slotKeys,
+                      onPause: s.isComplete ? null : _openPause,
+                    );
+                  },
+                ),
+                Expanded(child: board),
+              ],
+            ),
           ),
-          Expanded(child: board),
+          Positioned.fill(child: MilestoneFlightLayer(key: _flightLayer)),
+          if (_hardIntroFor(s.round) && completion == null)
+            Positioned.fill(
+              child: HardLevelIntro(
+                key: ValueKey('hard_intro_${s.round}'),
+                onReveal: _hardIntroReveal,
+                onDone: _hardIntroDone,
+              ),
+            ),
+          if (_paused)
+            Positioned.fill(
+              child: PausePanel(
+                state: s,
+                onResume: _resume,
+                onRestart: _restart,
+                onLevels: _levels,
+              ),
+            ),
+          if (completion != null) Positioned.fill(child: completion),
         ],
       ),
     ),
@@ -246,299 +519,4 @@ class _ArtworkError extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.state, this.onBack});
-
-  final PuzzleState state;
-  final VoidCallback? onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (onBack != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: IconButton(
-                    key: const Key('puzzle_back'),
-                    tooltip: 'Levels',
-                    visualDensity: VisualDensity.compact,
-                    color: Sunlit.onBackdrop,
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: onBack,
-                  ),
-                ),
-              Expanded(
-                child: Text(
-                  // The current world (World Journey); the picture keeps
-                  // its own name.
-                  state.level.world.title,
-                  key: const Key('title'),
-                  style: const TextStyle(
-                    color: Sunlit.onBackdrop,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'serif',
-                  ),
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Sunlit.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Sunlit.sunflower, width: 2),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Sunlit.shadow,
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: Text(
-                    '${state.correctCount} / ${state.tileCount}',
-                    key: const Key('progress'),
-                    semanticsLabel:
-                        '${state.correctCount} of ${state.tileCount} tiles in place',
-                    style: const TextStyle(
-                      color: Sunlit.deepTeal,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Level ${state.level.number} · ${state.difficulty.label} '
-            '${state.difficulty.size}×${state.difficulty.size}'
-            '${state.replay ? ' · Replay' : ''}',
-            key: const Key('level_label'),
-            style: const TextStyle(
-              color: Sunlit.onBackdrop,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            state.isComplete
-                ? 'The picture is whole again!'
-                : 'Drag a tile onto another to swap them',
-            key: const Key('hint'),
-            style: const TextStyle(color: Sunlit.onBackdrop, fontSize: 14),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Completion state (GP-39): the finished illustration, the card reward
-/// (CC-03, CC-06) and the next actions: Next level, Play again (the
-/// original "Next puzzle" reshuffle, GP-40) and Levels.
-class _CompletionOverlay extends StatelessWidget {
-  const _CompletionOverlay({
-    required this.artwork,
-    required this.swaps,
-    required this.reward,
-    required this.onNextPuzzle,
-    required this.onNextLevel,
-    required this.onLevels,
-  });
-
-  final PuzzleArtwork artwork;
-  final int swaps;
-  final CompletionReward? reward;
-  final VoidCallback onNextPuzzle;
-  final VoidCallback? onNextLevel;
-  final VoidCallback? onLevels;
-
-  @override
-  Widget build(BuildContext context) {
-    final src = artwork.sourceSize;
-    return ColoredBox(
-      key: const Key('completion'),
-      color: Sunlit.scrim,
-      child: Center(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 380),
-          curve: Curves.easeOutBack,
-          builder: (context, v, child) => Opacity(
-            opacity: v.clamp(0.0, 1.0),
-            child: Transform.scale(scale: 0.88 + 0.12 * v, child: child),
-          ),
-          child: Container(
-            margin: const EdgeInsets.all(28),
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-            constraints: const BoxConstraints(maxWidth: 360),
-            decoration: BoxDecoration(
-              color: Sunlit.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Sunlit.sunflower, width: 3),
-              boxShadow: const [
-                BoxShadow(
-                  color: Sunlit.shadow,
-                  blurRadius: 18,
-                  offset: Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Puzzle complete!',
-                  style: TextStyle(
-                    color: Sunlit.ink,
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'serif',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Shrinks on short screens so the reward and actions fit.
-                Flexible(
-                  child: AspectRatio(
-                    aspectRatio: src.width / src.height,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Sunlit.frameEdge, width: 3),
-                      ),
-                      child: CustomPaint(
-                        key: const Key('completed_picture'),
-                        painter: _PicturePainter(artwork),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Solved in $swaps swaps',
-                  style: const TextStyle(color: Sunlit.ink, fontSize: 15),
-                ),
-                if (reward case final r?) ...[
-                  const SizedBox(height: 10),
-                  _RewardBanner(reward: r),
-                ],
-                const SizedBox(height: 14),
-                if (onNextLevel != null) ...[
-                  FilledButton(
-                    key: const Key('next_level'),
-                    onPressed: onNextLevel,
-                    child: const Text('Next level'),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  children: [
-                    if (onLevels != null)
-                      TextButton(
-                        key: const Key('levels'),
-                        onPressed: onLevels,
-                        child: const Text('Levels'),
-                      ),
-                    if (onNextLevel != null)
-                      TextButton(
-                        key: const Key('next_puzzle'),
-                        onPressed: onNextPuzzle,
-                        child: const Text('Play again'),
-                      )
-                    else
-                      FilledButton(
-                        key: const Key('next_puzzle'),
-                        onPressed: onNextPuzzle,
-                        child: const Text('Play again'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PicturePainter extends CustomPainter {
-  _PicturePainter(this.artwork);
-  final PuzzleArtwork artwork;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final src = artwork.sourceSize;
-    paintTile(canvas, artwork, Offset.zero & size, Offset.zero & src);
-  }
-
-  @override
-  bool shouldRepaint(_PicturePainter old) => old.artwork != artwork;
-}
-
-/// The card reward of a completed puzzle: a new card, or a note that it is
-/// already in the collection (CC-06).
-class _RewardBanner extends StatelessWidget {
-  const _RewardBanner({required this.reward});
-
-  final CompletionReward reward;
-
-  @override
-  Widget build(BuildContext context) {
-    final card = reward.card;
-    final color = switch (card.rarity) {
-      CardRarity.common => Sunlit.primary,
-      CardRarity.rare => Sunlit.coral,
-      CardRarity.epic => Sunlit.lavender,
-    };
-    return Container(
-      key: const Key('reward'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: reward.isNew ? color.withValues(alpha: 0.15) : Sunlit.parchment,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color, width: 2),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            reward.isNew ? Icons.auto_awesome_rounded : Icons.style_rounded,
-            color: color,
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              reward.isNew
-                  ? 'New card! ${card.rarity.label} · '
-                        '${card.level.world.title} ${card.level.number}'
-                  : 'Card already in your collection',
-              key: const Key('reward_text'),
-              style: const TextStyle(
-                color: Sunlit.ink,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

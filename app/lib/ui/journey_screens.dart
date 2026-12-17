@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,12 +13,16 @@ import '../progression/progress.dart';
 import '../progression/world.dart';
 import '../state/puzzle_controller.dart';
 import '../state/puzzle_difficulty.dart';
+import '../state/settings.dart';
+import 'album.dart';
+import 'game_widgets.dart';
 import 'puzzle_screen.dart';
 import 'sunlit_theme.dart';
+import 'world_backdrop.dart';
 
 /// Opens [level]: resumes or starts it, then shows the puzzle screen.
 Future<void> openLevel(BuildContext context, WidgetRef ref, LevelId level) {
-  ref.read(puzzleControllerProvider.notifier).play(level);
+  playLevel(ref, level);
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => const Scaffold(body: PuzzleScreen()),
@@ -24,206 +30,391 @@ Future<void> openLevel(BuildContext context, WidgetRef ref, LevelId level) {
   );
 }
 
-/// Shared page frame: Sunlit background, optional back button and title.
+/// Approved location tagline (Wanderwick, 2026-11-30); others not yet named.
+String? worldTagline(WorldId w) => w == WorldId.sunnyMeadows
+    ? 'Every journey begins with a single piece!'
+    : null;
+
+/// Route name of a location's level list (W5-P3: the pause panel's
+/// Levels returns to it).
+const levelsRouteName = 'levels';
+
+/// The level list of [world] as a named route.
+Route<void> levelSelectRoute(WorldId world) => MaterialPageRoute<void>(
+  settings: const RouteSettings(name: levelsRouteName),
+  builder: (_) => LevelSelectScreen(world: world),
+);
+
+/// Pause panel "Levels" (W5-P3): back to the level list the puzzle was
+/// opened from; when it was opened from Home instead, back to Home and on
+/// to [world]'s level list. The puzzle's progress is already saved.
+void returnToLevels(BuildContext context, WorldId world) {
+  final nav = Navigator.of(context);
+  var found = false;
+  nav.popUntil((r) {
+    if (r.settings.name == levelsRouteName) found = true;
+    return found || r.isFirst;
+  });
+  if (!found) nav.push(levelSelectRoute(world));
+}
+
+/// The picture that represents a location (its finale).
+LevelId worldBanner(WorldId w) => LevelId(w, levelsPerWorld);
+
+/// Shared page frame (W5-P3): the location's [WorldBackdrop] (evening blue,
+/// blurred artwork, vignette), a round back button, a title and an
+/// optional trailing action.
 class _Page extends StatelessWidget {
-  const _Page({required this.title, required this.child, this.back = true});
+  const _Page({
+    required this.title,
+    required this.child,
+    this.back = true,
+    this.action,
+    this.world = WorldId.sunnyMeadows,
+  });
 
   final String title;
   final Widget child;
   final bool back;
 
+  /// Optional trailing header widget (Home: settings).
+  final Widget? action;
+
+  /// Whose artwork tints the backdrop.
+  final WorldId world;
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SunlitBackground(
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 20, 4),
-              child: Row(
-                children: [
-                  if (back)
-                    IconButton(
-                      key: const Key('back'),
-                      tooltip: 'Back',
-                      color: Sunlit.onBackdrop,
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    )
-                  else
-                    const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      key: const Key('page_title'),
-                      style: const TextStyle(
-                        color: Sunlit.onBackdrop,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'serif',
-                      ),
-                    ),
+    backgroundColor: Sunlit.evening,
+    body: WorldBackdrop(
+      world: world,
+      child: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                  child: Row(
+                    children: [
+                      if (back)
+                        RoundIconButton(
+                          key: const Key('back'),
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Back',
+                          onTap: () => Navigator.of(context).maybePop(),
+                        )
+                      else
+                        const SizedBox(width: 4),
+                      const SizedBox(width: 10),
+                      if (title.isNotEmpty)
+                        Expanded(
+                          child: FittedBox(
+                            key: const Key('page_title'),
+                            alignment: Alignment.centerLeft,
+                            fit: BoxFit.scaleDown,
+                            child: BackdropTitle(title),
+                          ),
+                        )
+                      else if (action == null)
+                        const Spacer(),
+                      ?action,
+                    ],
                   ),
-                ],
-              ),
+                ),
+                Expanded(child: child),
+              ],
             ),
-            Expanded(child: child),
-          ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A thin rounded progress bar.
+class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({required this.value});
+  final double value;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 10,
+    decoration: BoxDecoration(
+      color: const Color(0x33200F50),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    alignment: Alignment.centerLeft,
+    child: FractionallySizedBox(
+      widthFactor: value.clamp(0.0, 1.0),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          gradient: const LinearGradient(
+            colors: [Sunlit.leaf, Color(0xFF8FDB6E)],
+          ),
         ),
       ),
     ),
   );
 }
 
-BoxDecoration _panel({Color border = Sunlit.sunflower, Color? color}) =>
-    BoxDecoration(
-      color: color ?? Sunlit.surface,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: border, width: 2.5),
-      boxShadow: const [
-        BoxShadow(color: Sunlit.shadow, blurRadius: 8, offset: Offset(0, 3)),
-      ],
-    );
+/// Location progress: levels, stars and cards, from saved progress.
+class _WorldStats extends StatelessWidget {
+  const _WorldStats({required this.world, required this.progress});
+  final WorldId world;
+  final ProgressData progress;
 
-/// Home: Continue / Play, Collection.
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      StatChip(
+        icon: const Icon(Icons.flag_rounded, size: 16, color: Sunlit.deepTeal),
+        label: '${progress.completedIn(world)}/$levelsPerWorld',
+      ),
+      StatChip(
+        icon: const Icon(Icons.star_rounded, size: 17, color: kGold),
+        label: '${progress.starsIn(world)}/${3 * levelsPerWorld}',
+        color: kGoldDeep,
+      ),
+      StatChip(
+        icon: const Icon(Icons.style_rounded, size: 16, color: Sunlit.coral),
+        label: '${progress.cardsIn(world)}/$levelsPerWorld',
+        color: Sunlit.coral,
+      ),
+    ],
+  );
+}
+
+// ---------------------------------------------------------------- Home ----
+
+/// Home (W5-P3): open the Wanderwick album. The album is the centre of the
+/// screen: ten card slots (collected pictures face up, the rest numbered
+/// card backs, the next level highlighted) and the collection progress.
+/// One gold "Play · Level N" action, the coin pill,
+/// settings, and quiet Locations and Cards buttons.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
+    const world = WorldId.sunnyMeadows;
     final next = progress.continueLevel;
+    final worldDone =
+        next == null || next.world != world || isComingSoon(next.world);
     final hasSaved = next != null && progress.inProgress.containsKey(next);
+    final label = worldDone
+        ? '${world.title} complete!'
+        : '${hasSaved ? 'Continue' : 'Play'} · Level ${next.number}';
+    void play() => worldDone
+        ? Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const WorldCompleteScreen(world: world),
+            ),
+          )
+        : openLevel(context, ref, next);
     return _Page(
       title: '',
       back: false,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Jigsaw Cards',
-                key: Key('home_title'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Sunlit.onBackdrop,
-                  fontSize: 40,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: 'serif',
-                ),
+      world: world,
+      action: Expanded(
+        child: Row(
+          children: [
+            CoinPill(coins: progress.coins),
+            const Spacer(),
+            RoundIconButton(
+              key: const Key('settings'),
+              icon: Icons.settings_rounded,
+              tooltip: 'Settings',
+              onTap: () => showModalBottomSheet<void>(
+                context: context,
+                backgroundColor: Colors.transparent,
+                builder: (_) => const SettingsSheet(),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '${progress.completed.length} of ${levelCatalogue.length} '
-                'levels · ${progress.cards.length} cards',
-                key: const Key('home_summary'),
-                style: const TextStyle(color: Sunlit.onBackdrop, fontSize: 16),
-              ),
-              const SizedBox(height: 36),
-              if (next != null)
-                _BigButton(
-                  key: const Key('continue'),
-                  label: hasSaved
-                      ? 'Continue'
-                      : progress.completed.isEmpty
-                      ? 'Play'
-                      : 'Next level',
-                  sub: '${next.world.title} · Level ${next.number}',
-                  icon: Icons.play_arrow_rounded,
-                  onTap: () => openLevel(context, ref, next),
-                ),
-              const SizedBox(height: 14),
-              _BigButton(
-                key: const Key('worlds'),
-                label: 'Locations',
-                sub: 'Choose a location and level',
-                icon: Icons.map_rounded,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const WorldSelectScreen(),
+            ),
+          ],
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Small phones (narrow or short): tighter spacing and a smaller
+          // logo so the album and the Play button fit on one screen.
+          final narrow = box.maxWidth < 360 || box.maxHeight < 600;
+          final side = box.maxWidth < 360 ? 10.0 : 18.0;
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(side, 0, side, 18),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight - 18),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _GameLogo(size: narrow ? 28 : 40),
+                      SizedBox(height: narrow ? 10 : 16),
+                      GamePanel(
+                        key: const Key('album'),
+                        title: world.title,
+                        titleKey: const Key('album_title'),
+                        titleColor: worldAccent(world),
+                        padding: EdgeInsets.fromLTRB(
+                          narrow ? 8 : 12,
+                          8,
+                          narrow ? 8 : 12,
+                          narrow ? 10 : 14,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (worldTagline(world) case final t?)
+                              Text(
+                                t,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                style: TextStyle(
+                                  color: Sunlit.ink,
+                                  fontSize: narrow ? 12 : 13.5,
+                                  fontStyle: FontStyle.italic,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            SizedBox(height: narrow ? 8 : 12),
+                            AlbumPage(
+                              world: world,
+                              progress: progress,
+                              next: worldDone ? null : next,
+                              onOpenCard: (card) =>
+                                  showCardDetail(context, card),
+                              onPlayNext: worldDone ? null : play,
+                            ),
+                            SizedBox(height: narrow ? 10 : 14),
+                            AlbumProgress(world: world, progress: progress),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: narrow ? 14 : 20),
+                      GameButton(
+                        key: const Key('continue'),
+                        label: label,
+                        // No difficulty on the button (W5-P3 fix).
+                        subtitle: worldDone
+                            ? 'See your collection'
+                            : hasSaved
+                            ? 'In progress'
+                            : null,
+                        icon: worldDone
+                            ? Icons.emoji_events_rounded
+                            : Icons.play_arrow_rounded,
+                        onPressed: play,
+                      ),
+                      SizedBox(height: narrow ? 10 : 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GameButton(
+                              key: const Key('worlds'),
+                              label: 'Locations',
+                              icon: Icons.map_rounded,
+                              style: GameButtonStyle.quiet,
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const WorldSelectScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: GameButton(
+                              key: const Key('collection'),
+                              label: 'Cards',
+                              icon: Icons.style_rounded,
+                              style: GameButtonStyle.quiet,
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const CollectionScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              _BigButton(
-                key: const Key('collection'),
-                label: 'Card collection',
-                sub: '${progress.cards.length} of ${allCards.length} collected',
-                icon: Icons.style_rounded,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CollectionScreen(),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The game's lettered title: cream display letters with a deep gold
+/// outline and a soft shadow.
+class _GameLogo extends StatelessWidget {
+  const _GameLogo({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Sunlit.display(size: size, weight: FontWeight.w700);
+    return Semantics(
+      header: true,
+      label: 'Jigsaw Cards',
+      excludeSemantics: true,
+      child: FittedBox(
+        key: const Key('home_title'),
+        fit: BoxFit.scaleDown,
+        child: Stack(
+          children: [
+            Text(
+              'Jigsaw Cards',
+              style: base.copyWith(
+                foreground: Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = size * 0.16
+                  ..strokeJoin = StrokeJoin.round
+                  ..color = const Color(0xFF8A4F00),
+                shadows: const [
+                  Shadow(
+                    color: Color(0x99141B3E),
+                    offset: Offset(0, 4),
+                    blurRadius: 8,
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+            Text(
+              'Jigsaw Cards',
+              style: base.copyWith(
+                foreground: Paint()
+                  ..shader = const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFFFFFBF2), Color(0xFFFFD98A)],
+                  ).createShader(Rect.fromLTWH(0, 0, 0, size * 1.2)),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _BigButton extends StatelessWidget {
-  const _BigButton({
-    super.key,
-    required this.label,
-    required this.sub,
-    required this.icon,
-    required this.onTap,
-  });
+// ----------------------------------------------------------- Locations ----
 
-  final String label;
-  final String sub;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 380),
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Ink(
-          decoration: _panel(),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Row(
-            children: [
-              Icon(icon, color: Sunlit.deepTeal, size: 34),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        color: Sunlit.ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      sub,
-                      style: const TextStyle(color: Sunlit.ink, fontSize: 14),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// The five locations with their progress; locked ones are greyed.
+/// The five locations: Wanderwick with its progress; the others are
+/// "Coming soon" until their pictures exist.
 class WorldSelectScreen extends ConsumerWidget {
   const WorldSelectScreen({super.key});
 
@@ -233,11 +424,11 @@ class WorldSelectScreen extends ConsumerWidget {
     return _Page(
       title: 'Locations',
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
         children: [
           for (final world in WorldId.values)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 14),
               child: _WorldTile(world: world, progress: progress),
             ),
         ],
@@ -254,76 +445,130 @@ class _WorldTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unlocked = progress.isUnlocked(LevelId(world, 1));
-    final done = progress.completedIn(world);
-    final complete = done == levelsPerWorld;
-    return Opacity(
-      opacity: unlocked ? 1 : 0.6,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
+    final soon = isComingSoon(world);
+    final unlocked = !soon && progress.isUnlocked(LevelId(world, 1));
+    final status = soon
+        ? 'Coming soon'
+        : unlocked
+        ? '${progress.completedIn(world)} / $levelsPerWorld levels completed'
+        : 'Complete the previous location to unlock';
+    final text = Text(
+      status,
+      key: Key('world_status_${world.key}'),
+      style: const TextStyle(
+        color: Sunlit.ink,
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    if (!unlocked) {
+      return Opacity(
+        opacity: 0.85,
+        child: GamePanel(
           key: Key('world_${world.key}'),
-          borderRadius: BorderRadius.circular(20),
-          onTap: unlocked
-              ? () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => LevelSelectScreen(world: world),
-                  ),
-                )
-              : null,
-          child: Ink(
-            decoration: _panel(
-              border: complete ? Sunlit.leaf : Sunlit.sunflower,
-              color: unlocked ? null : Sunlit.parchment,
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: unlocked ? Sunlit.primary : Sunlit.frameEdge,
-                  child: Icon(
-                    !unlocked
-                        ? Icons.lock_rounded
-                        : complete
-                        ? Icons.emoji_events_rounded
-                        : Icons.landscape_rounded,
-                    color: Sunlit.surface,
-                  ),
+          rim: Sunlit.frameEdge,
+          fill: Sunlit.parchment,
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(
+                  color: Sunlit.frame,
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${world.order + 1}. ${world.title}',
-                        style: const TextStyle(
-                          color: Sunlit.ink,
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
+                child: Icon(
+                  soon ? Icons.auto_awesome_rounded : Icons.lock_rounded,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${world.order + 1}. ${world.title}',
+                      style: const TextStyle(
+                        color: Sunlit.ink,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    text,
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return GestureDetector(
+      key: Key('world_${world.key}'),
+      onTap: () => Navigator.of(context).push(levelSelectRoute(world)),
+      child: GamePanel(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(15),
+              child: SizedBox(
+                height: 130,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    LevelArtwork(level: worldBanner(world), decodeWidth: 900),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00000000), Color(0x99200F50)],
                         ),
                       ),
-                      Text(
-                        unlocked
-                            ? '$done / $levelsPerWorld levels completed'
-                            : 'Complete the previous location to unlock',
-                        key: Key('world_status_${world.key}'),
-                        style: const TextStyle(color: Sunlit.ink, fontSize: 14),
+                    ),
+                    Positioned(
+                      left: 12,
+                      bottom: 8,
+                      right: 12,
+                      child: BackdropTitle(
+                        '${world.order + 1}. ${world.title}',
+                        size: 22,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  text,
+                  const SizedBox(height: 8),
+                  _ProgressBar(
+                    value: progress.completedIn(world) / levelsPerWorld,
+                  ),
+                  const SizedBox(height: 8),
+                  _WorldStats(world: world, progress: progress),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// The ten levels of [world]: locked, available or completed.
+// -------------------------------------------------------------- Levels ----
+
+/// The ten levels of [world]: locked, available, in progress or completed,
+/// with their best stars and difficulty.
 class LevelSelectScreen extends ConsumerWidget {
   const LevelSelectScreen({super.key, required this.world});
 
@@ -335,17 +580,30 @@ class LevelSelectScreen extends ConsumerWidget {
     final levels = levelsOf(world);
     return _Page(
       title: world.title,
-      child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 200,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 0.82,
-        ),
-        itemCount: levels.length,
-        itemBuilder: (context, i) =>
-            _LevelTile(config: levels[i], progress: progress),
+      world: world,
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            sliver: SliverToBoxAdapter(
+              child: _WorldStats(world: world, progress: progress),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 200,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                childAspectRatio: 0.8,
+              ),
+              itemCount: levels.length,
+              itemBuilder: (context, i) =>
+                  _LevelTile(config: levels[i], progress: progress),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -380,82 +638,107 @@ class _LevelTile extends ConsumerWidget {
       LevelStatus.inProgress => 'Continue',
       LevelStatus.completed => 'Replay',
     };
-    return Opacity(
-      opacity: locked ? 0.6 : 1,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: Key('level_${level.key}'),
-          borderRadius: BorderRadius.circular(20),
-          onTap: locked ? null : () => openLevel(context, ref, level),
-          child: Ink(
-            decoration: _panel(
-              border: status == LevelStatus.completed
-                  ? Sunlit.leaf
-                  : hard
-                  ? Sunlit.coral
-                  : Sunlit.sunflower,
-              color: locked ? Sunlit.parchment : null,
-            ),
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: locked
-                        ? const ColoredBox(
-                            color: Sunlit.frame,
-                            child: Center(
-                              child: Icon(
-                                Icons.lock_rounded,
-                                color: Sunlit.surface,
-                                size: 40,
+    final current =
+        status == LevelStatus.available || status == LevelStatus.inProgress;
+    return GestureDetector(
+      key: Key('level_${level.key}'),
+      onTap: locked ? null : () => openLevel(context, ref, level),
+      child: Opacity(
+        opacity: locked ? 0.7 : 1,
+        child: GamePanel(
+          padding: const EdgeInsets.all(7),
+          radius: 20,
+          rim: current
+              ? kGold
+              : status == LevelStatus.completed
+              ? Sunlit.leaf
+              : Sunlit.frameEdge,
+          fill: locked ? Sunlit.parchment : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (locked)
+                        const ColoredBox(
+                          color: Sunlit.frame,
+                          child: Center(
+                            child: Icon(
+                              Icons.lock_rounded,
+                              color: Colors.white,
+                              size: 40,
+                            ),
+                          ),
+                        )
+                      else
+                        ArtworkThumbnail(level: level),
+                      Positioned(
+                        left: 6,
+                        top: 6,
+                        child: _NumberBadge(number: level.number),
+                      ),
+                      if (hard)
+                        Positioned(
+                          right: 6,
+                          top: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Sunlit.coral,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 1.5,
                               ),
                             ),
-                          )
-                        : ArtworkThumbnail(level: level),
+                            child: const Text(
+                              'HARD',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      'Level ${level.number}',
-                      style: const TextStyle(
-                        color: Sunlit.ink,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (status == LevelStatus.completed)
-                      const Icon(
-                        Icons.star_rounded,
-                        color: Sunlit.sunflower,
-                        size: 20,
-                      ),
-                  ],
+              ),
+              const SizedBox(height: 6),
+              Center(
+                child: StarRow(
+                  filled: progress.starsOf(level),
+                  size: 20,
+                  empty: const Color(0x332B3A55),
                 ),
-                Text(
-                  '${config.difficulty.label} '
-                  '${config.difficulty.size}×${config.difficulty.size}'
-                  ' · $label',
-                  key: Key('level_status_${level.key}'),
-                  style: TextStyle(
-                    color: hard ? Sunlit.coral : Sunlit.deepTeal,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+              ),
+              Text(
+                '${config.difficulty.label} '
+                '${config.difficulty.size}×${config.difficulty.size}'
+                ' · $label',
+                key: Key('level_status_${level.key}'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: hard ? Sunlit.coral : Sunlit.deepTeal,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
                 ),
-                if (temporary && !locked)
-                  const Text(
-                    'Temporary picture',
-                    style: TextStyle(color: Sunlit.ink, fontSize: 11),
-                  ),
-              ],
-            ),
+              ),
+              if (temporary && !locked)
+                const Text(
+                  'Temporary picture',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Sunlit.ink, fontSize: 10),
+                ),
+            ],
           ),
         ),
       ),
@@ -463,10 +746,41 @@ class _LevelTile extends ConsumerWidget {
   }
 }
 
-/// A small picture of [level]'s artwork. Raster pictures (W4-R5) are
-/// decoded at thumbnail size only ([thumbnailDecodeWidth] pixels wide), so a
-/// screen of thumbnails stays light on memory; the full picture is decoded
-/// only when the puzzle starts.
+class _NumberBadge extends StatelessWidget {
+  const _NumberBadge({required this.number});
+  final int number;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 30,
+    height: 30,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: Sunlit.surface,
+      border: Border.all(color: kGold, width: 2.5),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x40200F50),
+          blurRadius: 4,
+          offset: Offset(0, 2),
+        ),
+      ],
+    ),
+    child: Text(
+      '$number',
+      style: const TextStyle(
+        color: Sunlit.ink,
+        fontSize: 14,
+        fontWeight: FontWeight.w900,
+      ),
+    ),
+  );
+}
+
+/// A small picture of [level]'s artwork. Raster pictures are decoded at
+/// thumbnail size only ([thumbnailDecodeWidth] pixels wide), so a screen of
+/// thumbnails stays light on memory.
 class ArtworkThumbnail extends ConsumerWidget {
   const ArtworkThumbnail({super.key, required this.level});
 
@@ -516,9 +830,7 @@ class _ThumbPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final src = artwork.sourceSize;
     // Cover the box: crop the picture to the box's aspect ratio.
-    final scale = (size.width / src.width) > (size.height / src.height)
-        ? size.width / src.width
-        : size.height / src.height;
+    final scale = math.max(size.width / src.width, size.height / src.height);
     final w = size.width / scale;
     final h = size.height / scale;
     final crop = Rect.fromLTWH((src.width - w) / 2, (src.height - h) / 2, w, h);
@@ -529,28 +841,41 @@ class _ThumbPainter extends CustomPainter {
   bool shouldRepaint(_ThumbPainter old) => old.artwork != artwork;
 }
 
-/// The card collection: every card, collected or still hidden.
+// ---------------------------------------------------------- Collection ----
+
+/// The card collection. Locations with pictures show their ten cards;
+/// "coming soon" locations are summarised in one line.
 class CollectionScreen extends ConsumerWidget {
   const CollectionScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
+    final open = [
+      for (final w in WorldId.values)
+        if (!isComingSoon(w)) w,
+    ];
     return _Page(
       title: 'Cards ${progress.cards.length} / ${allCards.length}',
       child: CustomScrollView(
         slivers: [
-          for (final world in WorldId.values) ...[
+          for (final world in open) ...[
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
-                child: Text(
-                  world.title,
-                  style: const TextStyle(
-                    color: Sunlit.onBackdrop,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+                child: Row(
+                  children: [
+                    Expanded(child: BackdropTitle(world.title, size: 20)),
+                    StatChip(
+                      icon: const Icon(
+                        Icons.style_rounded,
+                        size: 16,
+                        color: Sunlit.coral,
+                      ),
+                      label: '${progress.cardsIn(world)}/$levelsPerWorld',
+                      color: Sunlit.coral,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -558,23 +883,38 @@ class CollectionScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverGrid.builder(
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 120,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 0.7,
+                  maxCrossAxisExtent: 130,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 0.68,
                 ),
                 itemCount: levelsPerWorld,
                 itemBuilder: (context, i) {
                   final card = cardForLevel(LevelId(world, i + 1));
-                  return CardView(
-                    card: card,
-                    collected: progress.hasCard(card),
+                  final got = progress.hasCard(card);
+                  return GestureDetector(
+                    onTap: got ? () => showCardDetail(context, card) : null,
+                    child: CardView(card: card, collected: got),
                   );
                 },
               ),
             ),
           ],
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 30),
+              child: Text(
+                '${WorldId.values.length - open.length} more locations and '
+                'their cards are coming soon.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Sunlit.onBackdrop,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -587,7 +927,8 @@ Color rarityColor(CardRarity r) => switch (r) {
   CardRarity.epic => Sunlit.lavender,
 };
 
-/// One collectible card: its picture, level and rarity, or a hidden back.
+/// One collectible card in the gallery: its picture, name and rarity, or a
+/// face-down card.
 class CardView extends StatelessWidget {
   const CardView({super.key, required this.card, required this.collected});
 
@@ -599,29 +940,42 @@ class CardView extends StatelessWidget {
     final color = rarityColor(card.rarity);
     return Container(
       key: Key('card_${card.id}'),
-      decoration: _panel(
-        border: collected ? color : Sunlit.frameEdge,
-        color: collected ? null : Sunlit.parchment,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        gradient: collected
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color.lerp(color, Colors.white, 0.35)!, color],
+              )
+            : const LinearGradient(
+                colors: [Color(0xFF8A63F0), Color(0xFF5B34C9)],
+              ),
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x50200F50),
+            blurRadius: 8,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(9),
               child: collected
                   ? ArtworkThumbnail(level: card.level)
                   : const ColoredBox(
-                      color: Sunlit.frame,
+                      color: Color(0x22FFFFFF),
                       child: Center(
-                        child: Text(
-                          '?',
-                          style: TextStyle(
-                            color: Sunlit.surface,
-                            fontSize: 30,
-                            fontWeight: FontWeight.bold,
-                          ),
+                        child: Icon(
+                          Icons.help_outline_rounded,
+                          color: Color(0xCCFFFFFF),
+                          size: 32,
                         ),
                       ),
                     ),
@@ -629,24 +983,380 @@ class CardView extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Level ${card.level.number}',
+            collected ? card.name : 'Level ${card.level.number}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: Sunlit.ink,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
             ),
           ),
           Text(
             collected ? card.rarity.label : 'Not found',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: collected ? color : Sunlit.ink,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+            style: const TextStyle(
+              color: Color(0xE6FFFFFF),
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Opens a collected card large (W5-P2): the artwork fills most of the
+/// card, with its name, rarity and location. Closing returns to the gallery
+/// where it was.
+Future<void> showCardDetail(BuildContext context, CollectibleCard card) =>
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close card',
+      barrierColor: const Color(0xCC141B3E),
+      transitionDuration: const Duration(milliseconds: 380),
+      pageBuilder: (_, _, _) => CardDetail(card: card),
+      transitionBuilder: (_, anim, _, child) {
+        final t = Curves.easeOutBack.transform(anim.value);
+        return Opacity(
+          opacity: anim.value.clamp(0.0, 1.0),
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.0015)
+              ..rotateY((1 - anim.value) * 0.6)
+              ..scaleByDouble(0.7 + 0.3 * t, 0.7 + 0.3 * t, 1, 1),
+            child: child,
+          ),
+        );
+      },
+    );
+
+/// The large card itself.
+class CardDetail extends StatelessWidget {
+  const CardDetail({super.key, required this.card});
+  final CollectibleCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = rarityColor(card.rarity);
+    return SafeArea(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // The card is a portrait 5:7 card that fits the screen; the square
+          // artwork takes most of it.
+          final w = math.min(box.maxWidth - 40, (box.maxHeight - 90) * 5 / 7);
+          return Center(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    key: const Key('card_detail'),
+                    width: w,
+                    height: w * 7 / 5,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color.lerp(color, Colors.white, 0.45)!,
+                          color,
+                          Color.lerp(color, Colors.black, 0.25)!,
+                        ],
+                      ),
+                      border: Border.all(color: Colors.white, width: 3),
+                      boxShadow: [
+                        BoxShadow(
+                          color: color.withValues(alpha: 0.6),
+                          blurRadius: 36,
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 1,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFFFF4D6),
+                                width: 3,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(13),
+                              child: LevelArtwork(
+                                level: card.level,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            card.name,
+                            key: const Key('card_detail_name'),
+                            style: Sunlit.display(
+                              size: 26,
+                              color: Colors.white,
+                              weight: FontWeight.w700,
+                              shadows: const [
+                                Shadow(
+                                  color: Color(0x66000000),
+                                  offset: Offset(0, 2),
+                                  blurRadius: 4,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                card.rarity.label.toUpperCase(),
+                                style: TextStyle(
+                                  color: color,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                '${card.level.world.title} · '
+                                'Level ${card.level.number}',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Spacer(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  GameButton(
+                    key: const Key('card_close'),
+                    label: 'Close',
+                    icon: Icons.close_rounded,
+                    style: GameButtonStyle.quiet,
+                    expand: false,
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------ World complete ----
+
+/// Shown after the last level of a location (W5-P2): the achievement, the
+/// location's cards, and the next location "Coming soon".
+class WorldCompleteScreen extends ConsumerWidget {
+  const WorldCompleteScreen({super.key, required this.world});
+
+  final WorldId world;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(progressProvider);
+    final next = world.order + 1 < WorldId.values.length
+        ? WorldId.values[world.order + 1]
+        : null;
+    return _Page(
+      title: '',
+      world: world,
+      child: ListView(
+        key: const Key('world_complete'),
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+        children: [
+          const Center(
+            child: Icon(Icons.emoji_events_rounded, color: kGold, size: 72),
+          ),
+          Center(child: BackdropTitle('${world.title} complete!', size: 30)),
+          const SizedBox(height: 6),
+          const Text(
+            'You restored every picture in this location.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Sunlit.onBackdrop, fontSize: 15),
+          ),
+          const SizedBox(height: 16),
+          GamePanel(
+            child: Column(
+              children: [
+                _WorldStats(world: world, progress: progress),
+                const SizedBox(height: 12),
+                GridView.count(
+                  crossAxisCount: 5,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 0.68,
+                  children: [
+                    for (var n = 1; n <= levelsPerWorld; n++)
+                      CardView(
+                        card: cardForLevel(LevelId(world, n)),
+                        collected: progress.hasCard(
+                          cardForLevel(LevelId(world, n)),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (next != null)
+            GamePanel(
+              key: const Key('next_world_soon'),
+              rim: Sunlit.lavender,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: Sunlit.lavender,
+                    size: 34,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Next location: ${next.title}\nComing soon',
+                      style: const TextStyle(
+                        color: Sunlit.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 18),
+          GameButton(
+            key: const Key('world_complete_home'),
+            label: 'Back to Home',
+            icon: Icons.home_rounded,
+            onPressed: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
+          ),
+          const SizedBox(height: 12),
+          GameButton(
+            label: 'Replay levels',
+            icon: Icons.replay_rounded,
+            style: GameButtonStyle.secondary,
+            onPressed: () =>
+                Navigator.of(context).pushReplacement(levelSelectRoute(world)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------ Settings ----
+
+/// Player settings: sound, vibration and the quick-follow-up prototype.
+/// Sound and vibration are independent.
+class SettingsSheet extends ConsumerWidget {
+  const SettingsSheet({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final n = ref.read(settingsProvider.notifier);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: GamePanel(
+          padding: const EdgeInsets.fromLTRB(6, 14, 6, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text(
+                  'Settings',
+                  style: Sunlit.display(
+                    size: 22,
+                    color: Sunlit.ink,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              SwitchListTile(
+                key: const Key('setting_sound'),
+                secondary: const Icon(
+                  Icons.volume_up_rounded,
+                  color: Sunlit.deepTeal,
+                ),
+                title: const Text('Sound'),
+                subtitle: const Text('Clicks, chimes and rewards'),
+                value: s.sound,
+                onChanged: n.setSound,
+              ),
+              SwitchListTile(
+                key: const Key('setting_vibration'),
+                secondary: const Icon(
+                  Icons.vibration_rounded,
+                  color: Sunlit.deepTeal,
+                ),
+                title: const Text('Vibration'),
+                subtitle: const Text('Gentle taps when tiles fit'),
+                value: s.vibration,
+                onChanged: n.setVibration,
+              ),
+              SwitchListTile(
+                key: const Key('setting_quick_follow_up'),
+                secondary: const Icon(
+                  Icons.bolt_rounded,
+                  color: Sunlit.deepTeal,
+                ),
+                title: const Text('Quick follow-up moves (prototype)'),
+                subtitle: const Text(
+                  'Grab the next tile while the last swap is still settling',
+                ),
+                value: s.quickFollowUp,
+                onChanged: n.setQuickFollowUp,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

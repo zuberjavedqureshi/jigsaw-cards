@@ -112,7 +112,11 @@ void main() {
     final h = await pumpRaster(tester, loader, waitForIntro: false);
     expect(find.byKey(const Key('artwork_loading')), findsOneWidget);
     expect(gameFinder, findsNothing, reason: 'no puzzle before the picture');
-    expect(find.text('Wanderwick'), findsOneWidget, reason: 'header');
+    expect(
+      find.byKey(const Key('puzzle_pause')),
+      findsOneWidget,
+      reason: 'header',
+    );
     loader.gate!.complete();
     await h.settle(frames: 2);
     expect(find.byKey(const Key('artwork_loading')), findsNothing);
