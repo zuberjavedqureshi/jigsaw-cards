@@ -1,0 +1,42 @@
+name: jigsaw_cards
+description: "Jigsaw Cards — a magical storybook puzzle adventure (Android first)."
+publish_to: 'none'
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  flame: ^1.38.2
+  flutter_riverpod: ^3.5.0
+  puzzle_domain: ^0.1.0
+  shared_preferences: ^2.5.6
+  audioplayers: ^6.8.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # W4-R3: plain `flutter build` and `flutter run` use the production flavor.
+  default-flavor: production
+  assets:
+    # Wanderwick pictures (W4-R5): bundled in every flavor. The preview
+    # flavor reads these same files; it has no artwork of its own any more.
+    - assets/artwork/sunnyMeadows/
+    # Original synthesised sound effects (W5-P2; tool/make_sfx.py).
+    - assets/sfx/
+    # Display font licence (W5-P3), registered with LicenseRegistry.
+    - assets/fonts/OFL-Fredoka.txt
+  # Display font (W5-P3): Fredoka, SIL OFL 1.1, unmodified variable font.
+  # Provenance: assets/fonts/README.md.
+  fonts:
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/Fredoka-Variable.ttf
