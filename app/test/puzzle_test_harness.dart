@@ -56,12 +56,17 @@ class Harness {
   PuzzleState get state => container.read(puzzleControllerProvider);
   PicturePuzzle get puzzle => state.puzzle;
 
-  PuzzleGame get game => tester
-      .widget<GameWidget<PuzzleGame>>(find.byType(GameWidget<PuzzleGame>))
-      .game!;
+  /// The game, also while the Level completed screen covers it (the board
+  /// is then kept offstage, W5-P6).
+  static final _gameFinder = find.byType(
+    GameWidget<PuzzleGame>,
+    skipOffstage: false,
+  );
 
-  RenderBox get _box =>
-      tester.renderObject<RenderBox>(find.byType(GameWidget<PuzzleGame>));
+  PuzzleGame get game =>
+      tester.widget<GameWidget<PuzzleGame>>(_gameFinder).game!;
+
+  RenderBox get _box => tester.renderObject<RenderBox>(_gameFinder);
 
   Size get gameSize => _box.size;
 

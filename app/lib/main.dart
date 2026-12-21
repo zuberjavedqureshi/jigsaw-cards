@@ -14,27 +14,32 @@ import 'state/settings.dart';
 import 'ui/journey_screens.dart';
 import 'ui/sunlit_theme.dart';
 
-Future<void> main() async {
+Future<void> main() async => runApp(await startApp());
+
+/// Prepares everything the app needs before its first frame and returns the
+/// app. Shared by [main] and the performance build's entry point
+/// (`main_perf.dart`, W5-P6), which only adds its overlay around it.
+Future<Widget> startApp() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFontLicences();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // Saved progress is loaded before the first frame, so every screen can
   // read it synchronously.
   final prefs = await SharedPreferences.getInstance();
-  // Preload the sound effects in the background (silent if unavailable).
-  unawaited(SoundEngine.instance.warmUp());
-  runApp(
-    ProviderScope(
-      overrides: [
-        progressStoreProvider.overrideWithValue(
-          PreferencesProgressStore(prefs),
-        ),
-        settingsStoreProvider.overrideWithValue(
-          PreferencesSettingsStore(prefs),
-        ),
-      ],
-      child: const JigsawCardsApp(),
+  // Preload the sound effects in the background (silent if unavailable),
+  // once the first frame is on screen (W5-P6): creating eight sound players
+  // does not compete with starting up. Playing loads them on demand too.
+  unawaited(
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then(
+      (_) => SoundEngine.instance.warmUp(),
     ),
+  );
+  return ProviderScope(
+    overrides: [
+      progressStoreProvider.overrideWithValue(PreferencesProgressStore(prefs)),
+      settingsStoreProvider.overrideWithValue(PreferencesSettingsStore(prefs)),
+    ],
+    child: const JigsawCardsApp(),
   );
 }
 

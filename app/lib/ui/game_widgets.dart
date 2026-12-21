@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -656,31 +658,56 @@ class _RoundIconButtonState extends State<RoundIconButton> {
 }
 
 /// A level's picture at a useful size: raster pictures decoded for
-/// [decodeWidth] pixels (full detail for large views), code-drawn ones
-/// painted. Keeps the aspect ratio ([fit]); never substitutes a picture.
+/// [decodeWidth] pixels if given, otherwise (W5-P6) for the size they are
+/// drawn at on this screen, never above the picture's own size. Code-drawn
+/// ones are painted. Keeps the aspect ratio ([fit]); never substitutes a
+/// picture.
 class LevelArtwork extends ConsumerWidget {
   const LevelArtwork({
     super.key,
     required this.level,
-    this.decodeWidth = 1254,
+    this.decodeWidth,
     this.fit = BoxFit.cover,
   });
 
   final LevelId level;
-  final int decodeWidth;
+  final int? decodeWidth;
   final BoxFit fit;
+
+  /// Device pixels wide that a picture of [source] size is drawn at in a
+  /// [box] (logical pixels) with [fit], capped at the picture's width.
+  static int drawnWidth(Size source, Size box, BoxFit fit, double ratio) {
+    final sx = box.width / source.width, sy = box.height / source.height;
+    final scale = switch (fit) {
+      BoxFit.contain || BoxFit.scaleDown => math.min(sx, sy),
+      BoxFit.fitWidth => sx,
+      BoxFit.fitHeight => sy,
+      _ => math.max(sx, sy),
+    };
+    final px = (source.width * scale * ratio).ceil();
+    return px.clamp(1, source.width.toInt());
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final source = ref.watch(artworkSourceResolverProvider)(level);
     return switch (source) {
-      RasterAssetSource(:final assetPath) => Image.asset(
-        assetPath,
-        cacheWidth: decodeWidth,
-        fit: fit,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (_, _, _) => const ColoredBox(color: Sunlit.boardBed),
-      ),
+      RasterAssetSource(:final assetPath, :final pixelSize) =>
+        decodeWidth != null
+            ? _raster(assetPath, decodeWidth!)
+            : LayoutBuilder(
+                builder: (context, box) => _raster(
+                  assetPath,
+                  box.hasBoundedWidth && box.hasBoundedHeight
+                      ? drawnWidth(
+                          pixelSize,
+                          box.biggest,
+                          fit,
+                          MediaQuery.devicePixelRatioOf(context),
+                        )
+                      : pixelSize.width.toInt(),
+                ),
+              ),
       CodeDrawnSource(:final artwork) => FittedBox(
         fit: fit,
         child: SizedBox(
@@ -692,6 +719,14 @@ class LevelArtwork extends ConsumerWidget {
       null => const ColoredBox(color: Sunlit.boardBed),
     };
   }
+
+  Widget _raster(String assetPath, int width) => Image.asset(
+    assetPath,
+    cacheWidth: width,
+    fit: fit,
+    filterQuality: FilterQuality.medium,
+    errorBuilder: (_, _, _) => const ColoredBox(color: Sunlit.boardBed),
+  );
 }
 
 class _FullPicturePainter extends CustomPainter {

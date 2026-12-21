@@ -418,28 +418,33 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
       showArtwork: false,
       child: Stack(
         children: [
-          SafeArea(
-            child: Column(
-              children: [
-                Consumer(
-                  builder: (context, ref, _) {
-                    final s = ref.watch(puzzleControllerProvider);
-                    return PuzzleHeader(
-                      state: s,
-                      collected: [
-                        for (final (i, r) in milestonesReached(
-                          s.progressShown,
-                          s.progressTotal,
-                        ).indexed)
-                          r && !_flying.contains(i),
-                      ],
-                      slotKeys: _slotKeys,
-                      onPause: s.isComplete ? null : _openPause,
-                    );
-                  },
-                ),
-                Expanded(child: board),
-              ],
+          // W5-P6: the Level completed screen is opaque and covers all of
+          // this, so it is kept (with the game's state) but not painted.
+          Offstage(
+            offstage: completion != null,
+            child: SafeArea(
+              child: Column(
+                children: [
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final s = ref.watch(puzzleControllerProvider);
+                      return PuzzleHeader(
+                        state: s,
+                        collected: [
+                          for (final (i, r) in milestonesReached(
+                            s.progressShown,
+                            s.progressTotal,
+                          ).indexed)
+                            r && !_flying.contains(i),
+                        ],
+                        slotKeys: _slotKeys,
+                        onPause: s.isComplete ? null : _openPause,
+                      );
+                    },
+                  ),
+                  Expanded(child: board),
+                ],
+              ),
             ),
           ),
           Positioned.fill(child: MilestoneFlightLayer(key: _flightLayer)),

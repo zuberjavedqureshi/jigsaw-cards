@@ -83,6 +83,10 @@ class PraiseDirector extends Component {
     _clock += math.min(dt, 0.1);
   }
 
+  /// Adds [seconds] that passed while the game loop was asleep (W5-P6), as
+  /// running frames would have.
+  void advanceClock(double seconds) => _clock += seconds;
+
   /// Shows [praise] centred near [anchor], kept fully inside [area]. Returns
   /// false if the gate skipped it (too soon after an equal or higher one).
   bool show(Praise praise, Offset anchor, Rect area, {double fontSize = 28}) {

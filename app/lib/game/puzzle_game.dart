@@ -7,6 +7,8 @@ import 'package:flame/events.dart';
 import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/animation.dart' show Curves;
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/scheduler.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 import '../artwork/card_back.dart';
@@ -224,6 +226,7 @@ class PuzzleGame extends FlameGame
       artwork.sourceSize,
     );
     if (next.frame == area.frame && next.board == area.board) return;
+    wake();
     area = next;
     _relayout();
   }
@@ -335,6 +338,7 @@ class PuzzleGame extends FlameGame
 
   @override
   void syncPuzzle(PicturePuzzle next) {
+    wake();
     final prev = _puzzle;
     _puzzle = next;
     if (next.isComplete && !prev.isComplete) _solvedHere = true;
@@ -483,7 +487,28 @@ class PuzzleGame extends FlameGame
 
   @override
   void update(double dt) {
+    final at = _frameTime();
+    if (_asleep && dt > 0) {
+      // A real step while asleep: the loop was started again without
+      // [wake] (e.g. the widget was re-attached), so it is awake now. (A
+      // zero step is Flame's layout update, which does not restart it.)
+      _asleep = false;
+      _creditSleep();
+    }
+    if (_woke && dt == 0 && at != null) {
+      // The loop's first tick after waking (not a layout update).
+      dt = _wakeStep(at);
+    } else if (dt > 0) {
+      _woke = false;
+      _lastStep = dt;
+    }
+    if (at != null && dt > 0) _lastFrameAt = at;
     super.update(dt);
+    _settleStuckTiles();
+    _sleepIfStill();
+  }
+
+  void _settleStuckTiles() {
     if (!isLoaded || celebration != null || exit != null) return;
     // Safety net: a tile left in [_moving] with no move running (nothing
     // will ever report its arrival) is settled where it belongs.
@@ -509,10 +534,164 @@ class PuzzleGame extends FlameGame
     add(celebration!);
   }
 
+  // ---- Idle sleep (W5-P6) ---------------------------------------------------
+  //
+  // Flame redraws the whole game on every display frame, even when nothing
+  // moves, and the GPU then redraws the whole screen. When nothing on the
+  // board can change, the game loop stops after the last frame is drawn
+  // (the picture stays on screen exactly as it is), and starts again on the
+  // next touch or state change. Presentation only: no state, timing or
+  // drawing changes.
+
+  /// Frames in a row in which nothing could change before the loop sleeps.
+  static const sleepAfterStillFrames = 3;
+
+  /// Off: the loop never sleeps (tests compare both).
+  @visibleForTesting
+  static bool sleepWhenIdle = true;
+
+  int _stillFrames = 0;
+  bool _asleep = false;
+  bool _woke = false;
+  double _lastStep = 1 / 60;
+
+  /// Display-frame time of the last step the loop took.
+  Duration? _lastFrameAt;
+
+  /// Wall time asleep, used only when frame times are not available.
+  final Stopwatch _sleepClock = Stopwatch();
+
+  /// Whether the game loop is stopped because nothing is moving (W5-P6).
+  bool get isAsleep => _asleep;
+
+  /// Times the loop went to sleep (for tests and the perf overlay).
+  int sleeps = 0;
+
+  /// Sleeping is not a pause: [paused] reports only the app's own pauses
+  /// (the pause panel, the Hard level intro, the app in the background).
+  @override
+  bool get paused => super.paused && !_asleep;
+
+  @override
+  void pauseEngine() {
+    if (_asleep) {
+      _asleep = false;
+      _woke = false;
+      _creditSleep();
+    }
+    super.pauseEngine();
+  }
+
+  @override
+  void resumeEngine() {
+    if (_asleep) {
+      wake();
+      return;
+    }
+    super.resumeEngine();
+  }
+
+  /// Starts the game loop again if it is sleeping. Called on every touch and
+  /// every change from outside the game; cheap when awake.
+  void wake() {
+    _stillFrames = 0;
+    if (!_asleep) return;
+    _asleep = false;
+    _sleepClock.stop();
+    _woke = true;
+    super.resumeEngine();
+  }
+
+  /// The display-frame time when called from the game loop, else null.
+  static Duration? _frameTime() {
+    final s = SchedulerBinding.instance;
+    return s.schedulerPhase == SchedulerPhase.transientCallbacks
+        ? s.currentFrameTimeStamp
+        : null;
+  }
+
+  /// The first step after waking. Flame restarts its loop with a zero step;
+  /// a loop that had kept running would have stepped every frame. So this
+  /// step is one frame (as before the sleep), and the time slept before it
+  /// goes to the praise spacing clock, the only clock that counts idle
+  /// time. Every animation keeps its exact timing.
+  double _wakeStep(Duration? at) {
+    _woke = false;
+    var step = _lastStep;
+    final last = _lastFrameAt;
+    if (at != null && last != null && at > last) {
+      final gap = (at - last).inMicroseconds / 1e6;
+      if (gap < step) step = gap;
+      if (isLoaded) praise.advanceClock(gap - step);
+      _sleepClock.reset();
+    } else {
+      _creditSleep();
+    }
+    return step;
+  }
+
+  /// Fallback when frame times are not available: wall time slept.
+  void _creditSleep() {
+    _sleepClock.stop();
+    final slept = _sleepClock.elapsedMicroseconds / 1e6;
+    _sleepClock.reset();
+    if (isLoaded && slept > 0) praise.advanceClock(slept);
+  }
+
+  void _sleepIfStill() {
+    if (_asleep) return;
+    if (!_isStill) {
+      _stillFrames = 0;
+      return;
+    }
+    if (!sleepWhenIdle) return;
+    if (++_stillFrames < sleepAfterStillFrames || super.paused) return;
+    _stillFrames = 0;
+    _asleep = true;
+    sleeps++;
+    _sleepClock
+      ..reset()
+      ..start();
+    // Stops the ticker; this frame is still drawn.
+    super.pauseEngine();
+  }
+
+  /// True when no frame could look different from the last one: no intro,
+  /// move, glow, seam fade, press, drag, praise, sparkle, celebration or
+  /// exit is running and no component is waiting to be added or removed.
+  bool get _isStill {
+    if (!isLoaded || hasLifecycleEvents || !intro.isFinished) return false;
+    if (_moving.isNotEmpty || _dragged != null || _pressedUnit.isNotEmpty) {
+      return false;
+    }
+    if (_pendingPraise != null || _celebrating) return false;
+    final c = celebration;
+    if (c != null && !c.isFinished) return false;
+    final e = exit;
+    if (e != null && !e.isFinished) return false;
+    for (final child in children) {
+      if (child is GroupCelebration) return false;
+    }
+    if (praise.children.isNotEmpty) return false;
+    for (final t in tiles.values) {
+      if (t.isMoving ||
+          t.isGlowing ||
+          t.seamsFading ||
+          t.pressed ||
+          t.lifted ||
+          t.face < 1 ||
+          t.hasChildren) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // ---- Exit (next-puzzle transition, GP-40) --------------------------------
 
   @override
   bool playExit(void Function() onDone) {
+    wake();
     if (exit != null || !_puzzle.isComplete || _celebrating) return false;
     _onExitDone = onDone;
     praise.clear();
@@ -566,6 +745,7 @@ class PuzzleGame extends FlameGame
   /// press feedback, sends a dragged unit back to its cells (no move is
   /// made). The board's logical state never changes.
   void cancelInteraction() {
+    wake();
     if (!isLoaded) return;
     _clearPress();
     if (_dragged != null) {
@@ -589,6 +769,7 @@ class PuzzleGame extends FlameGame
 
   /// Pointer down: immediate press feedback on the tile (and its group).
   void handlePress(Vector2 point) {
+    wake();
     if (!intro.isFinished) {
       if (introSkippable) intro.fastForward();
       return;
@@ -609,6 +790,7 @@ class PuzzleGame extends FlameGame
 
   /// Pointer up without a drag (or a tap cancelled): clear the press.
   void handleRelease() {
+    wake();
     if (_dragged != null) return;
     _clearPress();
   }
@@ -643,6 +825,7 @@ class PuzzleGame extends FlameGame
   }
 
   void handleDragStart(int pointer, Vector2 point) {
+    wake();
     if (_canFinishSettling) _finishSettling();
     if (!inputEnabled || _dragged != null) return;
     final p = point.toOffset();
@@ -680,6 +863,7 @@ class PuzzleGame extends FlameGame
   }
 
   void handleDragUpdate(int pointer, Vector2 point) {
+    wake();
     final c = _dragged;
     if (c == null || pointer != _dragPointer) return;
     final p = point.toOffset();
@@ -725,6 +909,7 @@ class PuzzleGame extends FlameGame
   }
 
   void handleDragEnd(int pointer) {
+    wake();
     final c = _dragged;
     if (c == null || pointer != _dragPointer) return;
     for (final t in _displaced) {
@@ -1001,14 +1186,30 @@ class TileComponent extends PositionComponent {
 
   /// Sides joined to another member of the lifted or pressed group (M3.2):
   /// no outline is drawn there. 0 for a single tile.
-  int joinedSides = 0;
+  int get joinedSides => _joinedSides;
+  set joinedSides(int v) => _joinedSides = _changed(_joinedSides, v);
+  int _joinedSides = 0;
 
   /// False while the tile is part of a lifted group, whose shadow is drawn
   /// once by [GroupLiftShadow].
-  bool castsShadow = true;
+  bool get castsShadow => _castsShadow;
+  set castsShadow(bool v) => _castsShadow = _changed(_castsShadow, v);
+  bool _castsShadow = true;
 
   /// 0 = card back, 1 = picture. Driven by the intro; 1 during gameplay.
-  double face = 1;
+  double get face => _face;
+  set face(double v) => _face = _changed(_face, v);
+  double _face = 1;
+
+  /// Any change to how the tile is drawn wakes a sleeping game loop
+  /// (W5-P6), so the change is always drawn and animated.
+  T _changed<T>(T old, T value) {
+    if (old != value) {
+      final g = parent;
+      if (g is PuzzleGame) g.wake();
+    }
+    return value;
+  }
 
   /// Whether the picture side is the visible one.
   bool get showsFront => face >= 0.5;
@@ -1016,10 +1217,21 @@ class TileComponent extends PositionComponent {
   /// Source region (source units).
   final Rect source;
 
-  bool correct = false;
-  bool pressed = false;
-  bool lifted = false;
-  bool hovered = false;
+  bool get correct => _correct;
+  set correct(bool v) => _correct = _changed(_correct, v);
+  bool _correct = false;
+
+  bool get pressed => _pressed;
+  set pressed(bool v) => _pressed = _changed(_pressed, v);
+  bool _pressed = false;
+
+  bool get lifted => _lifted;
+  set lifted(bool v) => _lifted = _changed(_lifted, v);
+  bool _lifted = false;
+
+  bool get hovered => _hovered;
+  set hovered(bool v) => _hovered = _changed(_hovered, v);
+  bool _hovered = false;
 
   double _glow = 0;
   Picture? _picture;
@@ -1094,7 +1306,7 @@ class TileComponent extends PositionComponent {
   void retarget(Vector2 centre) => moveTo(centre, 0.12, onDone: _onArrive);
 
   /// Brief golden glow when the tile lands in its correct cell.
-  void celebrateCorrect() => _glow = 1;
+  void celebrateCorrect() => _glow = _changed(_glow, 1.0);
 
   /// Seconds for a seam (the light tile edge) to fade out when tiles join,
   /// or back in when they separate (W5-P3 "fuse").
