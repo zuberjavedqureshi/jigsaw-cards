@@ -121,7 +121,9 @@ void main() {
             },
             lastPlayed: w(2),
           ).encode().replaceAll(
-            RegExp(r',"coins":0,"best":\{\},"unlockedWorlds":\[\]'),
+            RegExp(
+              r'"schemaVersion":\d+,|,"coins":0,"best":\{\},"unlockedWorlds":\[\]',
+            ),
             '',
           );
       expect(old.contains('unlockedWorlds'), isFalse);

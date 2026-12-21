@@ -1,10 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../progression/progress.dart' show MemoryProgressStore, ProgressStore;
+import '../progression/save_file.dart';
+import '../progression/save_migrations.dart';
 
 /// Player settings (W5-P1). Stored separately from game progress, so the
 /// progress save format is unchanged.
@@ -44,6 +46,7 @@ final class SettingsData {
   );
 
   String encode() => jsonEncode({
+    schemaVersionKey: settingsSchema.currentVersion,
     'version': 1,
     'vibration': vibration,
     'sound': sound,
@@ -51,39 +54,40 @@ final class SettingsData {
     'quickFollowUp': quickFollowUp,
   });
 
-  /// Unreadable or partial data falls back to the defaults, never a crash.
+  /// Decodes settings of any version (migrated first, see
+  /// [settingsSchema]). Unreadable or partial data falls back to the
+  /// defaults, never a crash.
   static SettingsData decode(String? raw) {
+    final m = migrateRecord(raw, settingsSchema, []);
+    return m.json == null ? const SettingsData() : fromJson(m.json!, []);
+  }
+
+  /// Reads settings at the current schema version; an invalid or missing
+  /// flag keeps its default and is reported in [problems].
+  static SettingsData fromJson(Map<String, Object?> j, List<String> problems) {
     const d = SettingsData();
-    if (raw == null || raw.isEmpty) return d;
-    try {
-      final j = jsonDecode(raw);
-      if (j is! Map) return d;
-      bool flag(String k, bool fallback) =>
-          j[k] is bool ? j[k] as bool : fallback;
-      return SettingsData(
-        vibration: flag('vibration', d.vibration),
-        sound: flag('sound', d.sound),
-        introSeen: flag('introSeen', d.introSeen),
-        quickFollowUp: flag('quickFollowUp', d.quickFollowUp),
-      );
-    } on FormatException {
-      return d;
+    bool flag(String k, bool fallback) {
+      final v = j[k];
+      if (v is bool) return v;
+      problems.add('settings: invalid or missing $k, default used');
+      return fallback;
     }
+
+    return SettingsData(
+      vibration: flag('vibration', d.vibration),
+      sound: flag('sound', d.sound),
+      introSeen: flag('introSeen', d.introSeen),
+      quickFollowUp: flag('quickFollowUp', d.quickFollowUp),
+    );
   }
 }
 
-/// Device storage for settings (its own key, next to the progress key).
-class PreferencesSettingsStore implements ProgressStore {
-  PreferencesSettingsStore(this._prefs);
-  final SharedPreferences _prefs;
+/// Device storage for settings (its own key, next to the progress key),
+/// journaled (W5-P5).
+class PreferencesSettingsStore extends PreferencesRecordStore {
+  PreferencesSettingsStore(SharedPreferences prefs) : super(prefs, key);
 
   static const key = 'jigsaw_cards.settings.v1';
-
-  @override
-  String? read() => _prefs.getString(key);
-
-  @override
-  Future<void> write(String data) => _prefs.setString(key, data);
 }
 
 /// Where settings are stored; the app overrides it with
@@ -93,14 +97,36 @@ final settingsStoreProvider = Provider<ProgressStore>(
 );
 
 class SettingsNotifier extends Notifier<SettingsData> {
+  /// True when the settings were saved by a newer app version (W5-P5):
+  /// they are never written over.
+  bool _readOnly = false;
+
   @override
-  SettingsData build() =>
-      SettingsData.decode(ref.read(settingsStoreProvider).read());
+  SettingsData build() {
+    final loaded = loadRecord(
+      store: ref.read(settingsStoreProvider),
+      schema: settingsSchema,
+      decode: SettingsData.fromJson,
+      encode: (SettingsData d) => d.encode(),
+      empty: const SettingsData(),
+    );
+    _readOnly = loaded.readOnly;
+    return loaded.data;
+  }
 
   void _set(SettingsData next) {
     if (next.encode() == state.encode()) return;
     state = next;
-    ref.read(settingsStoreProvider).write(next.encode());
+    if (_readOnly) return;
+    unawaited(
+      ref
+          .read(settingsStoreProvider)
+          .write(next.encode())
+          .then<void>(
+            (_) {},
+            onError: (Object e) => logSave('settings: not saved ($e)'),
+          ),
+    );
   }
 
   void setVibration(bool on) => _set(state.copyWith(vibration: on));

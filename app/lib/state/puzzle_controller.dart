@@ -15,6 +15,7 @@ import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
 import '../progression/progress.dart';
 import '../progression/progression_rules.dart';
+import '../progression/save_migrations.dart';
 import '../progression/scoring.dart';
 import 'puzzle_difficulty.dart';
 
@@ -510,13 +511,12 @@ class PuzzleController extends Notifier<PuzzleState> {
     return true;
   }
 
-  /// The eligible tiles of a saved attempt. Saves since this fix store
-  /// them. Older saves did not, but stored the attempt's seed, and the
-  /// seeded shuffle is deterministic: its starting board is rebuilt from
-  /// the seed (the first-play seed or the replay's random seed), so the
-  /// same tiles are eligible as when the attempt began.
+  /// The eligible tiles of a saved attempt. Saves on disk always carry
+  /// them: older saves get them in the migration chain (W5-P5,
+  /// [startingMisplaced]). A snapshot made in code without them is
+  /// completed by the same rule.
   Set<int> _eligibleOf(LevelId level, PuzzleSnapshot saved) =>
-      saved.eligible?.toSet() ?? misplacedTileIds(_shuffle(saved.seed, level));
+      saved.eligible?.toSet() ?? startingMisplaced(level, saved.seed).toSet();
 
   /// Starts [level] afresh. A first play uses the level's deterministic
   /// [firstPlaySeed]; a [replay] uses a fresh random seed. A level that is

@@ -309,45 +309,54 @@ void main() {
       expect(reloaded.isWorldUnlocked(WorldId.enchantedForest), isTrue);
       // An older save, made when level 10 alone opened the next world:
       // the world it had opened stays open with only 10★.
-      final old = meadows([1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
-          .encode()
-          .replaceAll(RegExp(r',"unlockedWorlds":\[\]'), '');
+      final old = meadows([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]).encode().replaceAll(
+        RegExp(r'"schemaVersion":\d+,|,"unlockedWorlds":\[\]'),
+        '',
+      );
       expect(old.contains('unlockedWorlds'), isFalse);
       final p = ProgressData.decode(old);
       expect(p.starsIn(WorldId.sunnyMeadows), 10);
       expect(p.isWorldUnlocked(WorldId.enchantedForest), isTrue);
       // An older save without level 10: still locked (needs both now).
       final early = ProgressData.decode(
-        meadows([3, 3, 3])
-            .encode()
-            .replaceAll(RegExp(r',"unlockedWorlds":\[\]'), ''),
+        meadows([3, 3, 3]).encode().replaceAll(
+          RegExp(r'"schemaVersion":\d+,|,"unlockedWorlds":\[\]'),
+          '',
+        ),
       );
       expect(early.isWorldUnlocked(WorldId.enchantedForest), isFalse);
       // A world already played stays open.
       final played = ProgressData.decode(
         ProgressData(completed: {LevelId(WorldId.enchantedForest, 1)})
             .encode()
-            .replaceAll(RegExp(r',"unlockedWorlds":\[[^\]]*\]'), ''),
+            .replaceAll(
+              RegExp(r'"schemaVersion":\d+,|,"unlockedWorlds":\[[^\]]*\]'),
+              '',
+            ),
       );
       expect(played.isWorldUnlocked(WorldId.enchantedForest), isTrue);
     });
 
     test('old saves still load: progress, coins, bests and puzzles', () {
       final arrangement = [for (var i = 15; i >= 0; i--) i];
-      final raw = ProgressData(
-        completed: {w(1), w(2)},
-        cards: {w(1).key, w(2).key},
-        coins: 140,
-        best: {w(1): const LevelBest(stars: 3, score: 1400)},
-        inProgress: {
-          w(3): PuzzleSnapshot(
-            arrangement: arrangement,
-            swaps: 2,
-            seed: 7,
-            replay: false,
-          ),
-        },
-      ).encode().replaceAll(RegExp(r',"unlockedWorlds":\[\]'), '');
+      final raw =
+          ProgressData(
+            completed: {w(1), w(2)},
+            cards: {w(1).key, w(2).key},
+            coins: 140,
+            best: {w(1): const LevelBest(stars: 3, score: 1400)},
+            inProgress: {
+              w(3): PuzzleSnapshot(
+                arrangement: arrangement,
+                swaps: 2,
+                seed: 7,
+                replay: false,
+              ),
+            },
+          ).encode().replaceAll(
+            RegExp(r'"schemaVersion":\d+,|,"unlockedWorlds":\[\]'),
+            '',
+          );
       final p = ProgressData.decode(raw);
       expect(p.completed, {w(1), w(2)});
       expect(p.coins, 140);

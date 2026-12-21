@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -8,8 +9,12 @@ import 'cards.dart';
 import 'level.dart';
 import 'level_catalogue.dart';
 import 'progression_rules.dart';
+import 'save_file.dart';
+import 'save_migrations.dart';
 import 'scoring.dart';
 import 'world.dart';
+
+export 'save_file.dart' show MemoryProgressStore, ProgressStore;
 
 /// Parses a level key such as `sunnyMeadows-01`; null if invalid.
 LevelId? levelIdFromKey(String key) {
@@ -69,39 +74,66 @@ final class PuzzleSnapshot {
     'elapsedMs': elapsedMs,
   };
 
-  static PuzzleSnapshot? fromJson(Object? json, LevelId level) {
-    if (json is! Map) return null;
+  /// Reads a snapshot of [level]; null (the puzzle is discarded on its
+  /// own, never the rest of the save) unless its board is a valid
+  /// arrangement. Anything dropped or defaulted is added to [problems].
+  static PuzzleSnapshot? fromJson(
+    Object? json,
+    LevelId level, [
+    List<String>? problems,
+  ]) {
+    void problem(String p) =>
+        problems?.add('progress: unfinished puzzle ${level.key}: $p');
+    if (json is! Map) {
+      problem('not an object, discarded');
+      return null;
+    }
     final a = json['arrangement'];
     final cells = levelConfigFor(level).difficulty.grid.cellCount;
-    if (a is! List || a.length != cells) return null;
     final arrangement = <int>[];
-    for (final v in a) {
-      if (v is! int) return null;
-      arrangement.add(v);
+    if (a is List && a.length == cells) {
+      for (final v in a) {
+        if (v is int) arrangement.add(v);
+      }
     }
     // Must be a permutation of 0…cells-1.
     final sorted = [...arrangement]..sort();
-    for (var i = 0; i < cells; i++) {
-      if (sorted[i] != i) return null;
+    if (sorted.length != cells ||
+        [for (var i = 0; i < cells; i++) sorted[i] == i].contains(false)) {
+      problem('invalid board, discarded');
+      return null;
     }
-    final e = json['earned'];
-    final el = json['eligible'];
-    final ms = json['elapsedMs'];
     // Unknown or out-of-range ids are dropped (never a crash).
-    List<int>? ids(Object? list) => list is List
-        ? List.unmodifiable({
-            for (final v in list)
-              if (v is int && v >= 0 && v < cells) v,
-          })
-        : null;
+    List<int>? ids(String key) {
+      final list = json[key];
+      if (list == null) return null;
+      if (list is! List) {
+        problem('$key is not a list');
+        return null;
+      }
+      final valid = {
+        for (final v in list)
+          if (v is int && v >= 0 && v < cells) v,
+      };
+      if (valid.length != list.length) problem('invalid $key ids dropped');
+      return List.unmodifiable(valid);
+    }
+
+    int count(String key) {
+      final v = json[key];
+      if (v is int && v >= 0) return v;
+      problem('invalid $key, read as 0');
+      return 0;
+    }
+
     return PuzzleSnapshot(
       arrangement: List.unmodifiable(arrangement),
-      swaps: json['swaps'] is int ? json['swaps'] as int : 0,
-      seed: json['seed'] is int ? json['seed'] as int : 0,
+      swaps: count('swaps'),
+      seed: json['seed'] is int ? json['seed'] as int : count('seed'),
       replay: json['replay'] == true,
-      earned: ids(e),
-      eligible: ids(el),
-      elapsedMs: ms is int && ms >= 0 ? ms : 0,
+      earned: ids('earned'),
+      eligible: ids('eligible'),
+      elapsedMs: count('elapsedMs'),
     );
   }
 }
@@ -218,6 +250,7 @@ final class ProgressData {
   static const version = 1;
 
   String encode() => jsonEncode({
+    schemaVersionKey: progressSchema.currentVersion,
     'version': version,
     'completed': [for (final l in completed) l.key]..sort(),
     'cards': [...cards]..sort(),
@@ -235,88 +268,114 @@ final class ProgressData {
     'unlockedWorlds': [for (final w in unlockedWorlds) w.key]..sort(),
   });
 
-  /// Decodes saved progress. Invalid entries are dropped; unreadable data
-  /// gives [empty] (never a crash).
+  /// Decodes saved progress of any version (migrated first, see
+  /// [progressSchema]). Invalid entries are dropped; unreadable data gives
+  /// [empty] (never a crash). Loading through [ProgressNotifier] also keeps
+  /// backups and writes the migrated save back.
   static ProgressData decode(String? raw) {
-    if (raw == null || raw.isEmpty) return empty;
-    try {
-      final json = jsonDecode(raw);
-      if (json is! Map) return empty;
-      Set<LevelId> levels(Object? list) => {
-        if (list is List)
-          for (final k in list)
-            if (k is String && levelIdFromKey(k) != null) levelIdFromKey(k)!,
-      };
-      final progress = <LevelId, PuzzleSnapshot>{};
-      final ip = json['inProgress'];
-      if (ip is Map) {
-        for (final e in ip.entries) {
-          final level = e.key is String
-              ? levelIdFromKey(e.key as String)
-              : null;
-          if (level == null) continue;
-          final snap = PuzzleSnapshot.fromJson(e.value, level);
-          if (snap != null) progress[level] = snap;
-        }
-      }
-      final cards = json['cards'];
-      final last = json['lastPlayed'];
-      final coins = json['coins'];
-      final bestJson = json['best'];
-      final best = <LevelId, LevelBest>{};
-      if (bestJson is Map) {
-        for (final e in bestJson.entries) {
-          final level = e.key is String
-              ? levelIdFromKey(e.key as String)
-              : null;
-          final v = e.value;
-          if (level == null || v is! Map) continue;
-          final s = v['stars'];
-          final sc = v['score'];
-          if (s is int && s >= 1 && s <= 3 && sc is int && sc >= 0) {
-            best[level] = LevelBest(stars: s, score: sc);
-          }
-        }
-      }
-      final completed = levels(json['completed']);
-      // Open worlds (W5-P4). A save from before the star goal has no list:
-      // every world its older rule had opened (previous world's level 10
-      // done) stays open. Any world already played also stays open.
-      final open = <WorldId>{};
-      final uw = json['unlockedWorlds'];
-      if (uw is List) {
-        for (final k in uw) {
-          for (final w in WorldId.values) {
-            if (w.order > 0 && w.key == k) open.add(w);
-          }
-        }
-      } else {
-        for (final w in WorldId.values) {
-          if (w.order > 0 &&
-              worldComplete(WorldId.values[w.order - 1], completed)) {
-            open.add(w);
-          }
-        }
-      }
-      for (final l in {...completed, ...progress.keys}) {
-        if (l.world.order > 0) open.add(l.world);
-      }
-      return ProgressData(
-        completed: Set.unmodifiable(completed),
-        cards: Set.unmodifiable({
-          if (cards is List)
-            for (final c in cards)
-              if (c is String) c,
-        }),
-        inProgress: Map.unmodifiable(progress),
-        lastPlayed: last is String ? levelIdFromKey(last) : null,
-        coins: coins is int && coins >= 0 ? coins : 0,
-        best: Map.unmodifiable(best),
-        unlockedWorlds: Set.unmodifiable(open),
-      );
-    } on FormatException {
-      return empty;
+    final m = migrateRecord(raw, progressSchema, []);
+    return m.json == null ? empty : fromJson(m.json!, []);
+  }
+
+  /// Reads progress at the current schema version. Whatever is invalid or
+  /// missing is dropped or defaulted and reported in [problems]; the rest
+  /// is kept.
+  static ProgressData fromJson(
+    Map<String, Object?> json,
+    List<String> problems,
+  ) {
+    void problem(String p) => problems.add('progress: $p');
+    List<Object?> list(String key) {
+      final v = json[key];
+      if (v is List) return v;
+      problem(v == null ? '$key missing' : '$key is not a list');
+      return const [];
     }
+
+    Set<LevelId> levels(String key) {
+      final l = list(key);
+      final out = {
+        for (final k in l)
+          if (k is String && levelIdFromKey(k) != null) levelIdFromKey(k)!,
+      };
+      if (out.length != l.toSet().length) problem('invalid $key dropped');
+      return out;
+    }
+
+    final progress = <LevelId, PuzzleSnapshot>{};
+    final ip = json['inProgress'];
+    if (ip is Map) {
+      for (final e in ip.entries) {
+        final level = e.key is String ? levelIdFromKey(e.key as String) : null;
+        if (level == null) {
+          problem('unfinished puzzle of unknown level ${e.key} discarded');
+          continue;
+        }
+        final snap = PuzzleSnapshot.fromJson(e.value, level, problems);
+        if (snap != null) progress[level] = snap;
+      }
+    } else {
+      problem(ip == null ? 'inProgress missing' : 'inProgress invalid');
+    }
+    final cards = list('cards');
+    final cardIds = {
+      for (final c in cards)
+        if (c is String) c,
+    };
+    if (cardIds.length != cards.toSet().length) {
+      problem('invalid cards dropped');
+    }
+    final last = json['lastPlayed'];
+    final lastLevel = last is String ? levelIdFromKey(last) : null;
+    if (last != null && lastLevel == null) problem('invalid lastPlayed');
+    final coins = json['coins'];
+    if (coins is! int || coins < 0) {
+      problem('invalid coins $coins, read as 0');
+    }
+    final best = <LevelId, LevelBest>{};
+    final bestJson = json['best'];
+    if (bestJson is Map) {
+      for (final e in bestJson.entries) {
+        final level = e.key is String ? levelIdFromKey(e.key as String) : null;
+        final v = e.value;
+        final s = v is Map ? v['stars'] : null;
+        final sc = v is Map ? v['score'] : null;
+        if (level != null &&
+            s is int &&
+            s >= 1 &&
+            s <= 3 &&
+            sc is int &&
+            sc >= 0) {
+          best[level] = LevelBest(stars: s, score: sc);
+        } else {
+          problem('invalid best ${e.key} dropped');
+        }
+      }
+    } else {
+      problem('best invalid');
+    }
+    final completed = levels('completed');
+    // Open worlds (W5-P4; saves from before it are migrated by the older
+    // rule, see [progressSchema]). Any world already played also stays
+    // open.
+    final open = <WorldId>{};
+    for (final k in list('unlockedWorlds')) {
+      final w = WorldId.values.where((w) => w.order > 0 && w.key == k);
+      if (w.isEmpty) problem('invalid unlocked world $k dropped');
+      open.addAll(w);
+    }
+    for (final l in {...completed, ...progress.keys}) {
+      if (l.world.order > 0) open.add(l.world);
+    }
+    return ProgressData(
+      completed: Set.unmodifiable(completed),
+      cards: Set.unmodifiable(cardIds),
+      inProgress: Map.unmodifiable(progress),
+      lastPlayed: lastLevel,
+      coins: coins is int && coins >= 0 ? coins : 0,
+      best: Map.unmodifiable(best),
+      unlockedWorlds: Set.unmodifiable(open),
+    );
   }
 }
 
@@ -334,40 +393,12 @@ bool isUnlockedLevel(
   unlockedWorlds: unlockedWorlds,
 );
 
-/// Where progress is stored. One JSON document.
-abstract interface class ProgressStore {
-  String? read();
-  Future<void> write(String data);
-}
-
-/// In-memory store: the default (tests, previews), never persisted.
-class MemoryProgressStore implements ProgressStore {
-  MemoryProgressStore([this.data]);
-  String? data;
-  int writes = 0;
-
-  @override
-  String? read() => data;
-
-  @override
-  Future<void> write(String data) async {
-    writes++;
-    this.data = data;
-  }
-}
-
-/// Device storage through `shared_preferences` (the app).
-class PreferencesProgressStore implements ProgressStore {
-  PreferencesProgressStore(this._prefs);
-  final SharedPreferences _prefs;
+/// Device storage through `shared_preferences` (the app), journaled
+/// (W5-P5).
+class PreferencesProgressStore extends PreferencesRecordStore {
+  PreferencesProgressStore(SharedPreferences prefs) : super(prefs, key);
 
   static const key = 'jigsaw_cards.progress.v1';
-
-  @override
-  String? read() => _prefs.getString(key);
-
-  @override
-  Future<void> write(String data) => _prefs.setString(key, data);
 }
 
 /// The progress store. The app overrides it with
@@ -379,13 +410,35 @@ final progressStoreProvider = Provider<ProgressStore>(
 /// The player's progress: completed levels, collected cards and unfinished
 /// puzzles. Every change is written to [progressStoreProvider] at once.
 class ProgressNotifier extends Notifier<ProgressData> {
+  /// True when the save is from a newer app version (W5-P5): it is never
+  /// written over, so this session's changes stay in memory.
+  bool _readOnly = false;
+
   @override
-  ProgressData build() =>
-      ProgressData.decode(ref.read(progressStoreProvider).read());
+  ProgressData build() {
+    final loaded = loadRecord(
+      store: ref.read(progressStoreProvider),
+      schema: progressSchema,
+      decode: ProgressData.fromJson,
+      encode: (ProgressData d) => d.encode(),
+      empty: ProgressData.empty,
+    );
+    _readOnly = loaded.readOnly;
+    return loaded.data;
+  }
 
   void _set(ProgressData next) {
     state = next;
-    ref.read(progressStoreProvider).write(next.encode());
+    if (_readOnly) return;
+    unawaited(
+      ref
+          .read(progressStoreProvider)
+          .write(next.encode())
+          .then<void>(
+            (_) {},
+            onError: (Object e) => logSave('progress: not saved ($e)'),
+          ),
+    );
   }
 
   /// Saves the unfinished puzzle of [level].
