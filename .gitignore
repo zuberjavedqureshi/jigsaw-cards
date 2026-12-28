@@ -119,3 +119,7 @@ tmp/
 # stored externally (Google Drive backup); files already tracked stay tracked.
 artwork_prototype/
 artwork_w4r4/
+# W6-P3 Enchanted Forest masters (Q-030): masters live in external storage;
+# only the provenance records in this folder are in Git.
+artwork_w6p3/*/source/
+artwork_w6p3/*/work/

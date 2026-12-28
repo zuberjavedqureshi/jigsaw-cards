@@ -177,74 +177,82 @@ class _WorldBackdropState extends ConsumerState<WorldBackdrop> {
         ? _image
         : null;
     final accent = worldAccent(widget.world);
+    // W6-P4: a change of location (Home's carousel) crossfades to the new
+    // backdrop; instantly under reduced motion.
     return Stack(
       key: const Key('world_backdrop'),
       fit: StackFit.expand,
       children: [
-        RepaintBoundary(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const DecoratedBox(
-                key: Key('backdrop_gradient'),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Sunlit.eveningHigh,
-                      Sunlit.evening,
-                      Sunlit.eveningDeep,
-                    ],
-                    stops: [0, 0.55, 1],
+        AnimatedSwitcher(
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 380),
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: RepaintBoundary(
+            key: Key('backdrop_${widget.world.key}'),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const DecoratedBox(
+                  key: Key('backdrop_gradient'),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Sunlit.eveningHigh,
+                        Sunlit.evening,
+                        Sunlit.eveningDeep,
+                      ],
+                      stops: [0, 0.55, 1],
+                    ),
                   ),
                 ),
-              ),
-              if (image != null)
-                TweenAnimationBuilder<double>(
-                  key: const Key('backdrop_artwork'),
-                  tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 450),
-                  builder: (_, t, child) => Opacity(opacity: t, child: child),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      RawImage(
-                        image: image,
-                        fit: BoxFit.cover,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                      // Darken and tint toward evening blue so foreground
-                      // content stays readable.
-                      const ColoredBox(color: Color(0x7A1F2A5C)),
-                    ],
+                if (image != null)
+                  TweenAnimationBuilder<double>(
+                    key: const Key('backdrop_artwork'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 450),
+                    builder: (_, t, child) => Opacity(opacity: t, child: child),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RawImage(
+                          image: image,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                        // Darken and tint toward evening blue so foreground
+                        // content stays readable.
+                        const ColoredBox(color: Color(0x7A1F2A5C)),
+                      ],
+                    ),
+                  ),
+                // A warm glow from the top in the location's accent.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -1.15),
+                      radius: 0.95,
+                      colors: [
+                        accent.withValues(alpha: 0.30),
+                        accent.withValues(alpha: 0),
+                      ],
+                    ),
                   ),
                 ),
-              // A warm glow from the top in the location's accent.
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -1.15),
-                    radius: 0.95,
-                    colors: [
-                      accent.withValues(alpha: 0.30),
-                      accent.withValues(alpha: 0),
-                    ],
+                // Vignette.
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      radius: 1.05,
+                      colors: [Color(0x00141B3E), Color(0x99141B3E)],
+                      stops: [0.55, 1],
+                    ),
                   ),
                 ),
-              ),
-              // Vignette.
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    radius: 1.05,
-                    colors: [Color(0x00141B3E), Color(0x99141B3E)],
-                    stops: [0.55, 1],
-                  ),
-                ),
-              ),
-              const CustomPaint(painter: StarDustPainter()),
-            ],
+                const CustomPaint(painter: StarDustPainter()),
+              ],
+            ),
           ),
         ),
         widget.child,

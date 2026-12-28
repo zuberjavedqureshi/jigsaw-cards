@@ -13,7 +13,9 @@ Adding World 2 takes:
 - one definition file;
 - one line in `app/pubspec.yaml` so its pictures are bundled.
 
-No game code changes.
+No game code changes. (W6-P3: since then, the last level of a location
+always leads to its completion screen, which shows the next location's
+real state, so opening a second playable world needs no code either.)
 
 > **Never change a released world's key, or its levels' keys or order.**
 > Saved progress stores them (`completed`, `cards`, `inProgress`, `best`,
@@ -71,7 +73,20 @@ python3 -I tool/convert_artwork.py <master.png> \
 ```
 
 (It needs Pillow.) It prints the pixel size, quality, byte size and
-SHA-256. Name each file after its level key (`<worldKey>-01.webp` …
+SHA-256.
+
+**Approved retouch** (only when the product owner approves one): never
+edit the master. Paint the flaw out into a new working PNG, then convert
+that PNG instead of the master:
+
+```sh
+python3 -I tool/paint_out.py <master.png> <work.png> <x0> <y0> <x1> <y1>
+```
+
+This fills the box `x0 ≤ x < x1, y0 ≤ y < y1` from its surrounding
+pixels, and is deterministic. Record the command, the box and the working
+PNG's SHA-256 in both provenance records. Enchanted Forest levels 2 and 3
+are the examples: a stray grid label "1", box `3 2 16 18`. Name each file after its level key (`<worldKey>-01.webp` …
 `-10.webp`). A file must stay under 800,000 bytes (`tool/check_artwork.sh`).
 Wanderwick's are 1254 × 1254 and 0.5–0.7 MB.
 
@@ -166,8 +181,8 @@ const meadowIslesWorld = WorldDefinition.comingSoon(
 );
 ```
 
-Coming-soon worlds must come after every world with content. Home's teaser
-and Locations show "Coming soon" for them, including once the previous
+Coming-soon worlds must come after every world with content. Their page in
+Home's world carousel (W6-P4) shows "Coming soon", including once the previous
 world's unlock goal is reached.
 
 Last, bundle the pictures. Add the folder under `flutter: assets:` in
@@ -230,9 +245,10 @@ The same check is the first test in
    and replacing its entries, and check in review that **no
    `sunnyMeadows` entry changed**.
 4. Build the APK and test on a device:
-   - play the new world's levels from Locations;
+   - swipe to the new world on Home and play its levels (tap its album
+     for the level list);
    - check the album, the card names and the pictures;
-   - check the next-world teaser;
+   - check its carousel page while locked (goal) and once open;
    - check that an existing save still opens where it left off.
 5. Commit the WebPs, provenance records, manifest lines, the definition
    and the `pubspec.yaml` line together. Never commit the masters.

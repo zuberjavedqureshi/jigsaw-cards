@@ -30,6 +30,7 @@ flutter:
     # Wanderwick pictures (W4-R5): bundled in every flavor. The preview
     # flavor reads these same files; it has no artwork of its own any more.
     - assets/artwork/sunnyMeadows/
+    - assets/artwork/enchantedForest/
     # Sound effects (W5-P7): processed by tool/process_sfx.py from the
     # ElevenLabs masters in audio_src/sfx_w5p7/ (not bundled). The W5-P2
     # sounds in assets/sfx/ stay in the repository but are no longer used

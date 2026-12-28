@@ -21,15 +21,17 @@ void main() {
   });
 
   test('Wanderwick levels 1–10 are playable with their raster pictures; '
-      'levels 11–50 have none', () {
+      'levels 21–50 have none', () {
     for (var n = 1; n <= 10; n++) {
       expect(isPlayable(w(n)), isTrue, reason: w(n).key);
       final s = artworkSourceForLevel(w(n));
       expect(s, isA<RasterAssetSource>(), reason: w(n).key);
       expect(s!.sourceSize, const Size(1254, 1254));
     }
-    final others = levelCatalogue.where((c) => c.id.world != sunnyMeadows);
-    expect(others, hasLength(40));
+    final others = levelCatalogue.where(
+      (c) => c.id.world != sunnyMeadows && c.id.world != enchantedForest,
+    );
+    expect(others, hasLength(30));
     for (final c in others) {
       expect(isPlayable(c.id), isFalse, reason: c.id.key);
       expect(artworkSourceForLevel(c.id), isNull, reason: 'no substitute');
@@ -37,14 +39,14 @@ void main() {
   });
 
   test('an unregistered level is rejected with a clear error', () {
-    final l = LevelId(enchantedForest, 3);
+    final l = LevelId(fantasyKingdom, 3);
     expect(
       () => playableArtworkFor(l),
       throwsA(
         isA<ArgumentError>().having(
           (e) => e.message,
           'message',
-          'Enchanted Forest level 3 is not playable yet (no artwork)',
+          'Fantasy Kingdom level 3 is not playable yet (no artwork)',
         ),
       ),
     );

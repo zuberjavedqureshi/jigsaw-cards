@@ -13,7 +13,6 @@ import '../feedback/sounds.dart';
 import '../game/intro/intro_timeline.dart';
 import '../game/puzzle_game.dart';
 import '../game/puzzle_game_bridge.dart';
-import '../progression/cards.dart';
 import '../progression/level.dart';
 import '../progression/progression_rules.dart';
 import '../state/praise_settings.dart';
@@ -415,9 +414,10 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
     }
     final game = _gameFor(s, artwork);
     final next = nextLevel(s.level);
-    // Never into a "coming soon" location's temporary pictures: the last
-    // level of a location leads to its completion.
-    final canNext = next != null && !isComingSoon(next.world);
+    // The last level of a location always leads to its completion screen,
+    // never straight into the next location (W6-P3: that one may be
+    // playable now, but it opens only through its unlock goal).
+    final canNext = next != null && next.world == s.level.world;
 
     return _frame(
       s,
