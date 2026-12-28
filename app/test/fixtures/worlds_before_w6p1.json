@@ -33,11 +33,11 @@
       "title": "Enchanted Forest",
       "order": 1,
       "firstPlaySeedBase": 2000,
-      "accent": 4294948391,
+      "accent": 4286569936,
       "tagline": null,
       "backdropLevel": "enchantedForest-10",
       "bannerLevel": "enchantedForest-10",
-      "comingSoon": true,
+      "comingSoon": false,
       "next": "fantasyKingdom",
       "levels": [
         "enchantedForest-01",
@@ -645,11 +645,17 @@
       "previous": "sunnyMeadows-10",
       "next": "enchantedForest-02",
       "artworkId": "enchantedForest-01",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-01",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-01.webp",
+        "title": "Lantern Gate",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-01.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-01",
-        "name": "Enchanted Forest 1",
+        "name": "Lantern Gate",
         "rarity": "common"
       }
     },
@@ -685,11 +691,17 @@
       "previous": "enchantedForest-01",
       "next": "enchantedForest-03",
       "artworkId": "enchantedForest-02",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-02",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-02.webp",
+        "title": "Mushroom Hollow",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-02.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-02",
-        "name": "Enchanted Forest 2",
+        "name": "Mushroom Hollow",
         "rarity": "common"
       }
     },
@@ -734,11 +746,17 @@
       "previous": "enchantedForest-02",
       "next": "enchantedForest-04",
       "artworkId": "enchantedForest-03",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-03",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-03.webp",
+        "title": "Firefly Meadow",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-03.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-03",
-        "name": "Enchanted Forest 3",
+        "name": "Firefly Meadow",
         "rarity": "rare"
       }
     },
@@ -774,11 +792,17 @@
       "previous": "enchantedForest-03",
       "next": "enchantedForest-05",
       "artworkId": "enchantedForest-04",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-04",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-04.webp",
+        "title": "The Owl's Library",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-04.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-04",
-        "name": "Enchanted Forest 4",
+        "name": "The Owl's Library",
         "rarity": "common"
       }
     },
@@ -823,11 +847,17 @@
       "previous": "enchantedForest-04",
       "next": "enchantedForest-06",
       "artworkId": "enchantedForest-05",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-05",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-05.webp",
+        "title": "Fox Family Tea",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-05.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-05",
-        "name": "Enchanted Forest 5",
+        "name": "Fox Family Tea",
         "rarity": "rare"
       }
     },
@@ -863,11 +893,17 @@
       "previous": "enchantedForest-05",
       "next": "enchantedForest-07",
       "artworkId": "enchantedForest-06",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-06",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-06.webp",
+        "title": "Moonlit Lily Pond",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-06.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-06",
-        "name": "Enchanted Forest 6",
+        "name": "Moonlit Lily Pond",
         "rarity": "common"
       }
     },
@@ -903,11 +939,17 @@
       "previous": "enchantedForest-06",
       "next": "enchantedForest-08",
       "artworkId": "enchantedForest-07",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-07",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-07.webp",
+        "title": "Toadstool Night Market",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-07.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-07",
-        "name": "Enchanted Forest 7",
+        "name": "Toadstool Night Market",
         "rarity": "common"
       }
     },
@@ -952,11 +994,17 @@
       "previous": "enchantedForest-07",
       "next": "enchantedForest-09",
       "artworkId": "enchantedForest-08",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-08",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-08.webp",
+        "title": "Bramble Bakery",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-08.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-08",
-        "name": "Enchanted Forest 8",
+        "name": "Bramble Bakery",
         "rarity": "rare"
       }
     },
@@ -992,11 +1040,17 @@
       "previous": "enchantedForest-08",
       "next": "enchantedForest-10",
       "artworkId": "enchantedForest-09",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-09",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-09.webp",
+        "title": "Crystal Falls",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-09.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-09",
-        "name": "Enchanted Forest 9",
+        "name": "Crystal Falls",
         "rarity": "common"
       }
     },
@@ -1041,11 +1095,17 @@
       "previous": "enchantedForest-09",
       "next": "fantasyKingdom-01",
       "artworkId": "enchantedForest-10",
-      "playable": false,
-      "artwork": null,
+      "playable": true,
+      "artwork": {
+        "assetId": "enchantedForest-10",
+        "assetPath": "assets/artwork/enchantedForest/enchantedForest-10.webp",
+        "title": "Heart of the Forest",
+        "pixelSize": "1254.0x1254.0",
+        "thumbnail": "assets/artwork/enchantedForest/enchantedForest-10.webp@256w"
+      },
       "card": {
         "id": "enchantedForest-10",
-        "name": "Enchanted Forest 10",
+        "name": "Heart of the Forest",
         "rarity": "epic"
       }
     },

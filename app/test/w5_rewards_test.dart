@@ -170,8 +170,13 @@ void main() {
     test('cards are named after their pictures', () {
       expect(cardForLevel(w(8)).name, 'Puffin Clifftop');
       expect(cardForLevel(w(10)).name, 'Lantern Treehouse Village');
+      expect(
+        cardForLevel(LevelId(enchantedForest, 4)).name,
+        'The Owl\'s Library',
+      );
       expect(isComingSoon(sunnyMeadows), isFalse);
-      expect(isComingSoon(enchantedForest), isTrue);
+      expect(isComingSoon(enchantedForest), isFalse);
+      expect(isComingSoon(fantasyKingdom), isTrue);
     });
 
     testWidgets('tapping a collected card opens it large; Close returns to '
@@ -233,8 +238,8 @@ void main() {
   });
 
   group('world completion', () {
-    testWidgets('after Wanderwick level 10: no temporary pictures; a '
-        'location-complete screen with the next location "Coming soon"', (
+    testWidgets('after Wanderwick level 10: no "Next level" into Enchanted '
+        'Forest; a location-complete screen with its unlock goal (W6-P3)', (
       t,
     ) async {
       t.view
@@ -288,7 +293,18 @@ void main() {
         await t.pump(const Duration(milliseconds: 50));
       }
       expect(find.byKey(const Key('world_complete')), findsOneWidget);
-      expect(find.byKey(const Key('next_world_soon')), findsOneWidget);
+      expect(find.byKey(const Key('next_world_soon')), findsNothing);
+      expect(find.byKey(const Key('next_world')), findsOneWidget);
+      // Only level 10 has stars in this save: the goal is not met yet.
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            r'^Next location: Enchanted Forest\nCollect \d+ more +stars to '
+            r'unlock$',
+          ),
+        ),
+        findsOneWidget,
+      );
       await t.ensureVisible(find.byKey(const Key('world_complete_home')));
       await t.pump();
       await t.tap(find.byKey(const Key('world_complete_home')));

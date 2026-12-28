@@ -41,7 +41,12 @@ void main() {
           .group(1)!;
 
   test('each level has its picture: name, path, size and exact bytes', () {
-    expect(rasterArtworkRegistry, hasLength(10));
+    expect(
+      rasterArtworkRegistry.keys.where(
+        (k) => k.key.startsWith('sunnyMeadows-'),
+      ),
+      hasLength(10),
+    );
     for (final MapEntry(key: n, value: (title, tested)) in expected.entries) {
       final s = playSourceForLevel(l(n));
       expect(s, isA<RasterAssetSource>(), reason: 'level $n');
@@ -75,8 +80,10 @@ void main() {
     }
   });
 
-  test('levels 11–50 keep their labelled temporary pictures', () {
-    for (final c in levelCatalogue.where((c) => c.id.world != sunnyMeadows)) {
+  test('levels 21–50 keep their labelled temporary pictures', () {
+    for (final c in levelCatalogue.where(
+      (c) => c.id.world != sunnyMeadows && c.id.world != enchantedForest,
+    )) {
       expect(usesTemporaryArtwork(c.id), isTrue, reason: c.id.key);
       expect(
         (playSourceForLevel(c.id) as CodeDrawnSource).artwork,

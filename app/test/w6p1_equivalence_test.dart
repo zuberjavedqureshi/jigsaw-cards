@@ -23,6 +23,11 @@ import 'support/worlds.dart';
 /// worlds' names, colours, taglines, backdrops and coming-soon state, the
 /// unlock rule (sampled) and what every save fixture decodes to. The same
 /// function, run on the definitions, must give exactly the same data.
+///
+/// W6-P3: Enchanted Forest got its pictures, so its world and level entries
+/// in the fixture were regenerated (accent, coming soon, playable, artwork,
+/// card names); its seeds, boards and star targets, and every Wanderwick
+/// entry, are unchanged.
 void main() {
   final before = jsonDecode(
     File('test/fixtures/worlds_before_w6p1.json').readAsStringSync(),
@@ -217,17 +222,17 @@ void main() {
       return (w as dynamic).text as String;
     }
 
-    testWidgets('goal reached: the teaser and Locations say "Coming soon"', (
-      t,
-    ) async {
+    // W6-P3: Enchanted Forest has content, so after Wanderwick it opens;
+    // Fantasy Kingdom is the first coming-soon world.
+    testWidgets('goal reached: Enchanted Forest opens; the world after it '
+        'shows its goal and "Coming soon"', (t) async {
       await pumpHome(t, done(24));
-      expect(find.bySemanticsLabel('Unlocked · Coming soon'), findsOneWidget);
+      expect(find.bySemanticsLabel('Unlocked!'), findsOneWidget);
       await t.tap(find.byKey(const Key('worlds')));
       for (var i = 0; i < 20; i++) {
         await t.pump(const Duration(milliseconds: 50));
       }
-      expect(status(t, 'enchantedForest'), 'Coming soon');
-      // The world after it then shows its own goal (unchanged behaviour).
+      expect(status(t, 'enchantedForest'), '0 / 10 levels completed');
       expect(
         status(t, 'fantasyKingdom'),
         'Collect 24★ to unlock · Coming soon',
@@ -245,10 +250,33 @@ void main() {
       for (var i = 0; i < 20; i++) {
         await t.pump(const Duration(milliseconds: 50));
       }
-      expect(
-        status(t, 'enchantedForest'),
-        'Collect 1 more ★ to unlock · Coming soon',
+      expect(status(t, 'enchantedForest'), 'Collect 1 more ★ to unlock');
+      expect(status(t, 'fantasyKingdom'), 'Coming soon');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('Enchanted Forest goal reached: Fantasy Kingdom says '
+        '"Unlocked · Coming soon"', (t) async {
+      LevelId e(int n) => LevelId(enchantedForest, n);
+      final w24 = done(24);
+      await pumpHome(
+        t,
+        ProgressData(
+          completed: {...w24.completed, for (var i = 1; i <= 10; i++) e(i)},
+          cards: {...w24.cards, for (var i = 1; i <= 10; i++) e(i).key},
+          best: {
+            ...w24.best,
+            for (var i = 1; i <= 10; i++)
+              e(i): LevelBest(stars: i <= 4 ? 3 : 2, score: 1000),
+          },
+        ),
       );
+      await t.tap(find.byKey(const Key('worlds')));
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(status(t, 'enchantedForest'), '10 / 10 levels completed');
+      expect(status(t, 'fantasyKingdom'), 'Coming soon');
       expect(t.takeException(), isNull);
     });
   });

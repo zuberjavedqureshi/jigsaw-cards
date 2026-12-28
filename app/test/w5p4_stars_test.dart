@@ -462,7 +462,8 @@ void main() {
 
     testWidgets('teaser says unlocked once the goal is met', (t) async {
       await pumpHome(t, meadows(List.filled(10, 3)), sizes[1]);
-      expect(find.bySemanticsLabel('Unlocked · Coming soon'), findsOneWidget);
+      // Enchanted Forest has its pictures since W6-P3.
+      expect(find.bySemanticsLabel('Unlocked!'), findsOneWidget);
     });
 
     testWidgets('level list and Locations show stars per level and world', (
@@ -476,7 +477,7 @@ void main() {
       expect(find.text('6/30'), findsWidgets);
       expect(
         find.textContaining(
-          RegExp(r'^Collect 24\W+ to unlock · Coming soon$'),
+          RegExp(r'^Collect 24\W+ to unlock$'),
           findRichText: true,
         ),
         findsOneWidget,

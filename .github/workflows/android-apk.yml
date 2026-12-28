@@ -1,11 +1,17 @@
-# CI (W6-P2): every push and pull request runs the checks, and only if
+# CI (W6-P2): pushes to main and pull requests run the checks, and only if
 # they all pass builds a DEBUG APK (debug-signed, not for release) and
 # uploads it as a workflow artifact. No release signing, no store
 # publishing.
+#
+# W6-P3: a push to a branch with an open pull request used to run twice
+# (push + pull_request). Feature branches now run through their pull
+# request only (or by hand: Actions > CI > Run workflow); a newer commit
+# cancels the older run of the same pull request or branch.
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -13,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:

@@ -1321,7 +1321,9 @@ class CardDetail extends StatelessWidget {
 // ------------------------------------------------------ World complete ----
 
 /// Shown after the last level of a location (W5-P2): the achievement, the
-/// location's cards, and the next location "Coming soon".
+/// location's cards, and the next location: "Coming soon" while it has no
+/// pictures, otherwise what its unlock goal still needs, or "Unlocked!"
+/// (W6-P3).
 class WorldCompleteScreen extends ConsumerWidget {
   const WorldCompleteScreen({super.key, required this.world});
 
@@ -1330,9 +1332,8 @@ class WorldCompleteScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
-    final next = world.order + 1 < WorldId.values.length
-        ? WorldId.values[world.order + 1]
-        : null;
+    final next = nextWorldOf(world);
+    final soon = next != null && isComingSoon(next);
     return _Page(
       title: '',
       world: world,
@@ -1379,7 +1380,7 @@ class WorldCompleteScreen extends ConsumerWidget {
           const SizedBox(height: 14),
           if (next != null)
             GamePanel(
-              key: const Key('next_world_soon'),
+              key: Key(soon ? 'next_world_soon' : 'next_world'),
               rim: Sunlit.lavender,
               child: Row(
                 children: [
@@ -1390,8 +1391,9 @@ class WorldCompleteScreen extends ConsumerWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      'Next location: ${next.title}\nComing soon',
+                    child: StarText(
+                      'Next location: ${next.title}\n'
+                      '${soon ? 'Coming soon' : worldGoalMessage(next, progress) ?? 'Unlocked!'}',
                       style: const TextStyle(
                         color: Sunlit.ink,
                         fontSize: 16,

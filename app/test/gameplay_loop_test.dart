@@ -53,14 +53,15 @@ void solve(ProviderContainer c) {
 void main() {
   group('temporary pictures', () {
     test('levels without approved art get a labelled temporary picture', () {
-      // Level 11 (Enchanted Forest 1); Wanderwick 1–10 have art since W4-R5.
-      final l11 = LevelId(enchantedForest, 1);
-      final src = playSourceForLevel(l11);
+      // Level 21 (Fantasy Kingdom 1); Wanderwick has art since W4-R5 and
+      // Enchanted Forest since W6-P3.
+      final l21 = LevelId(fantasyKingdom, 1);
+      final src = playSourceForLevel(l21);
       expect(src, isA<CodeDrawnSource>());
       final art = (src as CodeDrawnSource).artwork;
       expect(art, isA<TemporaryLevelArtwork>());
       expect(art.title, startsWith(TemporaryLevelArtwork.titlePrefix));
-      expect(usesTemporaryArtwork(l11), isTrue);
+      expect(usesTemporaryArtwork(l21), isTrue);
     });
 
     test('levels with registered art use it (Wanderwick, W4-R5)', () {
@@ -258,13 +259,15 @@ void main() {
       await settle(t);
       expect(
         find.textContaining('Coming soon', findRichText: true),
-        findsNWidgets(4),
-        reason: 'locations without pictures are "Coming soon" (W5-P2)',
+        findsNWidgets(3),
+        reason:
+            'locations without pictures are "Coming soon" (W5-P2); '
+            'Enchanted Forest has its pictures since W6-P3',
       );
       // The next location also shows its star goal (W5-P4).
       expect(
         find.textContaining(
-          RegExp(r'^Collect 24\W+ to unlock · Coming soon$'),
+          RegExp(r'^Collect 24\W+ to unlock$'),
           findRichText: true,
         ),
         findsOneWidget,

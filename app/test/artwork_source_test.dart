@@ -29,13 +29,15 @@ void main() {
       },
     );
 
-    test('exactly the ten Wanderwick levels have raster pictures', () {
-      expect(rasterArtworkRegistry, hasLength(10));
+    test('exactly the Wanderwick and Enchanted Forest levels have raster '
+        'pictures', () {
+      expect(rasterArtworkRegistry, hasLength(20));
       for (final c in levelCatalogue) {
-        final wanderwick = c.id.world == sunnyMeadows;
+        final hasArt =
+            c.id.world == sunnyMeadows || c.id.world == enchantedForest;
         expect(
           artworkSourceForLevel(c.id) is RasterAssetSource,
-          wanderwick,
+          hasArt,
           reason: c.id.key,
         );
       }
@@ -44,7 +46,10 @@ void main() {
     test('the preview pictures are the production pictures (no copies)', () {
       final ids = {for (final p in prototypeArtwork) p.assetId};
       expect(ids, hasLength(10), reason: 'unique ids');
-      expect(prototypeArtwork.toSet(), rasterArtworkRegistry.values.toSet());
+      expect(prototypeArtwork.toSet(), {
+        for (final c in levelsOf(sunnyMeadows))
+          rasterArtworkRegistry[c.artworkId]!,
+      });
     });
   });
 
@@ -118,14 +123,14 @@ void main() {
     });
 
     test('an unplayable level still fails with the same message', () {
-      final l = LevelId(enchantedForest, 3);
+      final l = LevelId(fantasyKingdom, 3);
       final c = make(l, (_) => null);
       expect(
         () => c.read(puzzleControllerProvider),
         throwsA(
           predicate(
             (e) => e.toString().contains(
-              'Enchanted Forest level 3 is not playable yet (no artwork)',
+              'Fantasy Kingdom level 3 is not playable yet (no artwork)',
             ),
           ),
         ),
