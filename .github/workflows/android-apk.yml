@@ -39,8 +39,8 @@ jobs:
           # Caches the Flutter SDK and the pub cache (keyed on the
           # workspace's pubspec.lock).
           cache: true
-          cache-key: flutter-:os:-:channel:-:version:-:arch:
-          pub-cache-key: flutter-pub-:os:-:version:-${{ hashFiles('pubspec.lock') }}
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:"
+          pub-cache-key: "flutter-pub-:os:-:version:-${{ hashFiles('pubspec.lock') }}"
 
       - name: Show toolchain versions
         run: flutter --version
@@ -101,8 +101,8 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-          cache-key: flutter-:os:-:channel:-:version:-:arch:
-          pub-cache-key: flutter-pub-:os:-:version:-${{ hashFiles('pubspec.lock') }}
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:"
+          pub-cache-key: "flutter-pub-:os:-:version:-${{ hashFiles('pubspec.lock') }}"
 
       - name: Show toolchain versions
         run: |
