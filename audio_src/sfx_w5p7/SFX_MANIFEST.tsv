@@ -1,0 +1,13 @@
+name	take	generation_id	sha256	prompt
+01_tile_pickup	1	ObUz8UXqSAMEzqJm8hGE	13e597a99ef40b09b606ef788478f24b919f4359b8d3dadf9638df9223ec2c04	Picking up a thick paper card from a wooden table, soft papery lift, very short, close and dry
+02_tile_drop	2	uaBqLsy6OV8pPTrLMgh7	561187ded7c6ff078be06d51f77483a6834408876a38b5da52298cc6aa742e33	Thick cardboard card placed down on a wooden table, soft muted tap, very short, close and dry
+03_tile_snap	2	ReU3zI79wq9O0oz6pyB5	ff469b0946faf868f6137f355b012e058c7531c4138b786a4eef6b92075cb054	Satisfying puzzle piece snapping into place, soft wooden click with a gentle magnetic thunk, very short
+04_group_join	1	JclmVNXP9iEhkjyfhS0n	4935f4595f904f1b70517b79cbb35116120836db43d8897e07b47e79203b4891	Puzzle pieces connecting, two quick soft wooden clicks followed by a tiny sparkling bell shimmer, satisfying, short
+05_milestone_face	3	o0OBSI3YizR4Zz9b2S9E	93f91901aecb63929df8be4cdbbb131079a0c74136ed534025b6ab94fea8c91a	Warm music box chime, two ascending notes, magical and gentle, game reward, short
+06_star_pop	1	B8idfdfA6bVqbPgLz8aF	d7d4875ab0ffea8746d0004907ac600e6ed11381f0e0d8eba14d20271b61f4cc	Cheerful soft pop with a bright glockenspiel sparkle, game star earned, short and clean
+07_coins	2	KhduZnW1JKBxPEIcKEqc	a5d978a4b7f0af7018b7160d6f74aa7bf61172256ac6e637f1a0552b9b81e096	A few small gold coins clinking together, bright and cheerful, game coin reward, short
+08_level_complete	3	1ShcK04wMFohOWQtPUS5	889a52d16b5043801b91d23cb75fa7297817b10cae9717ad87f3ac372ba9d5e1	Short magical celebration flourish, harp glissando with glockenspiel and soft chimes, warm and joyful, level complete, about two seconds
+09_hard_intro	2	FgKQqv7fsm95jtNNsPK2	1258dda009f23745ae92b4d30b7adb1b6cf5fc28b38e69f8878499dc40cb8e93	Low soft timpani roll swelling into a deep warm gong hit, dramatic but friendly challenge sting, short
+10_button	4	S3PrGakcVr9O76BsqzUB	36c07d918d4677a1e078011d79fc71020e48558e5a1879144fd66b14c1f9b0ab	Soft rounded wooden button click, gentle interface tap, very short, dry
+11_pause_page_turn	2	wYrs6DKaOCPh0Oz3rvYM	7669ed6a22575b83c4fd2401944e14fe9275cb354366790f631e4eef5372fadc	Single soft storybook page turn, light paper rustle, short and gentle
+12_card_deal	2	7ybzI9en2kKPA2LzcnHs	60ddbe5fe0ed2c24deea99efe51eeffc5d7052f937062d58e724aa47087f0dae	Thick paper cards dealt quickly onto a wooden table, soft fluttering flicks as cards slide and land one after another, warm and close, about one and a half seconds

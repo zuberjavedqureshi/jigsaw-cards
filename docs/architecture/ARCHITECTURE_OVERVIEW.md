@@ -69,7 +69,8 @@ Details: [PUZZLE_ENGINE.md](PUZZLE_ENGINE.md).
 
 - **[Confirmed]** Flame as the game engine; flame_audio for audio.
 - **[Confirmed]** Flame communicates with the application layer through a manual bridge: intent callbacks out and a small view interface in, with explicit initial-state sync. Flame game and component classes do not use Riverpod, and `flame_riverpod` is not used (TD-03, [ADR-0001](../decisions/ADR-0001-flame-riverpod-manual-bridge.md)).
-- **[Proposed]** Flame components translate pointer input into domain commands, and render the domain state. All positions are derived from the board/tray layout computed from screen size — no hardcoded screen coordinates.
+- **[Proposed]** Flame components translate pointer input into domain commands, and render the domain state. All positions are derived from the board layout computed from screen size — no hardcoded screen coordinates.
+- **[Implemented]** Presentation sequences shared by every puzzle are separate from puzzle logic: a pure-Dart timeline (for example `IntroTimeline`) drives a Flame director (`IntroDirector`) that poses components through a small stage interface, and gates input until it finishes. This is used for the puzzle introduction (GP-37); the M3.1 completion celebration and next-puzzle transition (GP-39, GP-40) are planned to follow the same pattern. Visual styling (card back, and the M3.1 palette tokens) is injected into the game as plain objects, never read through Riverpod.
 - **[Confirmed, subject to validation]** Rive for character animation.
 
 ### 2.5 Local persistence
@@ -84,14 +85,15 @@ Details: [PUZZLE_ENGINE.md](PUZZLE_ENGINE.md).
 - **[Confirmed]** Firebase is used *when justified* (e.g. cloud save, remote config, analytics, crash reporting). No backend is required for the prototype.
 - **[Proposed]** Backend services plug in behind the same repository/service interfaces as local persistence.
 
-## 3. Data Flow — Placing a Piece (proposed)
+## 3. Data Flow — Swapping Two Tiles (implemented on a feature branch)
 
-1. Player drags a piece (Flame handles the gesture and visual drag).
-2. On release, Flame converts the drop position into a candidate grid position using the current layout.
-3. The candidate is sent to the puzzle domain via the application state.
-4. The domain validates the placement and returns accepted/rejected plus new state.
-5. Flame animates the snap or the return to the previous position; flame_audio plays feedback.
-6. Application state triggers auto-save; on completion it triggers reveal and reward.
+1. The player presses a tile and drags it. Flame handles the gesture, the selection feedback and the target highlight, finding the cell under the finger from the board grid.
+2. On release over another tile, Flame sends the two cells to the application state (bridge intent). A release anywhere else is cancelled in Flame, and the tile glides back.
+3. The puzzle domain exchanges the two tiles and returns the new immutable puzzle. Incorrect swaps are accepted.
+4. The application layer syncs the new puzzle to Flame, which animates both tiles into their new cells, highlights tiles that are now correct, and blocks input until the board has settled.
+5. Application state will trigger auto-save (not implemented); on completion it triggers the completion state, and later reveal and reward.
+
+*History:* earlier versions of this flow covered tray placement with rejection, then free placement with snapping (both superseded 2026-11-25).
 
 ## 4. Project Layout (confirmed, not yet created)
 
@@ -106,6 +108,6 @@ packages/
 
 ## 5. Non-Goals for the Prototype
 
-- No rotation, irregular shapes, grouping, zoom/pan, or variable board sizes.
+- No rotation, irregular shapes, grouping of irregular pieces, zoom/pan, or variable board sizes. (Connected groups of rectangular tiles are implemented, M3.2: PRD GP-41 to GP-44.)
 - No backend.
 - No speculative abstraction layers beyond what the prototype needs.

@@ -2,33 +2,27 @@
 
 > **Solve. Discover. Collect.**
 
-Jigsaw Cards is a magical storybook puzzle adventure for Android. Players solve beautifully illustrated image puzzles to discover animated characters, collect cards, complete themed collections and unlock new fantasy worlds.
+Jigsaw Cards is a premium casual puzzle adventure for Android. Players travel through a journey of locations, solving puzzles made from realistic photographs and semi-realistic illustrations, where every new level reveals a surprising picture. Along the way they discover animated characters, collect cards and complete themed collections.
 
-> **Project status: Pre-development — technical validation.**
-> No gameplay has been implemented. This repository currently contains product requirements, architecture proposals, development rules and planning documents only.
+> **Project status: Early prototype — technical validation.**
+> The current playable build (`feature/gameplay-picture-swap`) is a rectangular picture-swap puzzle: a shuffled 4×4 grid of picture tiles, where the player drags one tile onto another to swap them until the picture is whole. It uses code-drawn placeholder artwork and has not been validated on a physical Android device. Cards, coins, rewards, hints (planned for v1), audio, persistence and the reference preview are not implemented. Earlier tray and memory/free-placement builds are superseded. See [Implementation Status](planning/IMPLEMENTATION_STATUS.md).
 
 ---
 
 ## Game Vision
 
-Every puzzle is a page in a storybook. Completing puzzles rewards coins, and completing a designated puzzle guarantees a collectible card, revealed through an animated character. Cards have rarity and belong to themed collections. Completing collections is proposed as the way to unlock new fantasy worlds (mechanism still open). One recurring mascot character guides the player throughout the journey.
+Five locations of ten levels each are unlocked one level at a time: completing a level unlocks the next, level 10 of locations 1–4 opens the next location, level 10 of location 5 completes the main World Journey, and completed levels can be replayed. Completing puzzles rewards coins, and completing a designated puzzle guarantees a collectible card, revealed through an animated character. Cards have rarity and belong to themed collections. One recurring mascot character guides the player throughout the journey. See the [PRD](docs/product/PRD.md) (VI-01 to VI-13, WP-04 to WP-10).
 
-**Worlds** (proposed working names; world-based progression is confirmed)
+**Locations:** five, each with an original name and tagline. No names are approved yet; candidates are listed in [Game Progression](docs/product/GAME_PROGRESSION.md#2-locations). The code uses working titles until names are approved.
 
-1. Enchanted Forest
-2. Ocean Kingdom
-3. Fantasy Kingdom
-4. Cosmic Adventures
-
-**Hybrid puzzle system:** two separate puzzle styles. Rectangular tile puzzles (mixed-sized rectangular pieces) come first; traditional irregular jigsaw puzzles are planned as future functionality. Both share session, configuration, progress and reward systems.
+**Hybrid puzzle system:** two separate puzzle styles. Rectangular tile puzzles (a picture-swap grid of equal-sized tiles) come first; traditional irregular jigsaw puzzles are planned as future functionality. Both share session, configuration, progress and reward systems.
 
 **Initial puzzle prototype**
 
-- One 4×4 logical board with mixed-sized rectangular pieces.
-- Pieces start in a tray below the board and are dragged onto it.
-- Automatic magnetic snapping at the correct position only. Placed pieces lock permanently, and incorrect drops animate back to their previous position.
-- A two-row, horizontally scrollable tray; pieces enlarge to board scale when picked up.
-- Seeded generation of layouts with between 8 and 12 pieces (inclusive) of 1×1, 1×2, 2×1 or 2×2; the layout is saved with the puzzle.
+- A fixed, uniform 4×4 grid of 16 equal-sized picture tiles, all face-up, in a seeded shuffled order (no tray, no empty cells).
+- Drag one tile onto another and release: the two tiles swap places. Wrong swaps are allowed; a release outside another tile cancels.
+- Correctly placed tiles merge into the picture but stay movable (nothing locks); the puzzle completes when every tile is in place. Hints are planned for v1.
+- The arrangement is saved with the puzzle (not yet implemented).
 - No rotation in the initial prototype.
 - Optional reference-image preview.
 - Completion detection, character/card reveal, coin reward animation and sound effects.

@@ -1,0 +1,13 @@
+name	file	format	seconds	peak_dbfs	loudness_dbfs_rms50	target_dbfs	gain_db	bytes	sha256
+10_button	10_button.ogg	OGG Vorbis mono 44.1 kHz	0.097	-11.6	-30.2	-30.0	-2.9	4280	327c180426d666a8ff572f9f419cd4e9ea5dc28187394df26dfeb07b0e8b6610
+11_pause_page_turn	11_pause_page_turn.ogg	OGG Vorbis mono 44.1 kHz	0.597	-11.2	-30.6	-30.0	+8.3	8856	2dc207cbb7b222d483585681acdf9a84fbda87206866d1486adc058613d16ffc
+01_tile_pickup	01_tile_pickup.ogg	OGG Vorbis mono 44.1 kHz	0.386	-15.2	-28.2	-28.0	+5.2	6537	3be461dd1ff94c1bc06464c3fc5b28f84c9f0b228e35a2176c6dc3a475e1b178
+02_tile_drop	02_tile_drop.ogg	OGG Vorbis mono 44.1 kHz	0.138	-10.7	-26.1	-26.0	+1.6	4618	4dd8568c9f2645e6d1770676b44762aa6285f701f7fdc2f0b457d3ea975c1077
+12_card_deal	12_card_deal.ogg	OGG Vorbis mono 44.1 kHz	0.576	-6.1	-26.1	-26.0	+11.9	8039	adc84dea292d6bd504efff6f698156cd123ecf2516c58bf5668d3e15845220e6
+03_tile_snap	03_tile_snap.ogg	OGG Vorbis mono 44.1 kHz	0.130	-4.3	-23.5	-23.0	+1.2	4725	fc7f02e247ec73184d458cebb6b01d0dd43adbb7d88a853a5fd6f677686c0ea5
+04_group_join	04_group_join.ogg	OGG Vorbis mono 44.1 kHz	0.597	-6.9	-21.3	-21.0	-6.9	8994	195e7aa89513cf802e95dfc477243d0e8e5f34d7ade2a091d5b259e3b17fa1ba
+05_milestone_face	05_milestone_face.ogg	OGG Vorbis mono 44.1 kHz	0.597	-9.1	-19.0	-19.0	-1.2	8474	142f266e3765a2f88fb6535838af2000f1fd869c0291616694f812985ab59910
+07_coins	07_coins.ogg	OGG Vorbis mono 44.1 kHz	0.997	-5.7	-18.1	-18.0	-2.6	12191	8f28bcd9c6acd77e6f4449f580b06bc065f91f3e9695a007d90f1a63f3f639b6
+06_star_pop	06_star_pop.ogg	OGG Vorbis mono 44.1 kHz	0.797	-3.8	-17.2	-17.0	-4.9	9671	1f5a1d08e95b118804d211c809a4c565aed6314fcefe537c8f0e9588d7211649
+09_hard_intro	09_hard_intro.ogg	OGG Vorbis mono 44.1 kHz	1.600	-6.6	-15.9	-16.0	-8.9	12887	a52200870b78ac2a0c472d386b67e57d273f118b5c756be3f62a23d84493d298
+08_level_complete	08_level_complete.ogg	OGG Vorbis mono 44.1 kHz	1.356	-6.8	-16.0	-16.0	-5.0	15217	709b0a84908687e05887a47500135224f1ef8aa4613dcd56717c6946e4053909

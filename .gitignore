@@ -114,3 +114,8 @@ desktop.ini
 *.temp
 *.bak
 tmp/
+
+# W4 artwork working folders (Q-030, 2026-12-17): untracked files here are
+# stored externally (Google Drive backup); files already tracked stay tracked.
+artwork_prototype/
+artwork_w4r4/
