@@ -5,19 +5,19 @@ import 'package:jigsaw_cards/progression/cards.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progress.dart';
 import 'package:jigsaw_cards/progression/scoring.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/puzzle_difficulty.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// W5-P2: stars, score, coins, persistence, card viewer, world completion.
 void main() {
   const rules = ScoringRules();
   const normal = PuzzleDifficulty.normal;
   const hard = PuzzleDifficulty.hard;
-  LevelId w(int n) => LevelId(WorldId.sunnyMeadows, n);
+  LevelId w(int n) => LevelId(sunnyMeadows, n);
 
   group('scoring rules', () {
     test('stars: Normal 3★ ≤16, 2★ ≤24; Hard 3★ ≤28, 2★ ≤40; always ≥1', () {
@@ -100,7 +100,7 @@ void main() {
       expect(p(b).coins, p(a.c).coins);
       expect(p(b).starsOf(w(1)), 3);
       expect(p(b).starsOf(w(2)), 2);
-      expect(p(b).starsIn(WorldId.sunnyMeadows), 5);
+      expect(p(b).starsIn(sunnyMeadows), 5);
       expect(p(b).best[w(2)]!.score, rules.score(normal, 22));
     });
 
@@ -170,8 +170,8 @@ void main() {
     test('cards are named after their pictures', () {
       expect(cardForLevel(w(8)).name, 'Puffin Clifftop');
       expect(cardForLevel(w(10)).name, 'Lantern Treehouse Village');
-      expect(isComingSoon(WorldId.sunnyMeadows), isFalse);
-      expect(isComingSoon(WorldId.enchantedForest), isTrue);
+      expect(isComingSoon(sunnyMeadows), isFalse);
+      expect(isComingSoon(enchantedForest), isTrue);
     });
 
     testWidgets('tapping a collected card opens it large; Close returns to '
@@ -296,7 +296,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 50));
       }
       expect(find.text('Wanderwick complete!'), findsOneWidget);
-      expect(c.read(progressProvider).cardsIn(WorldId.sunnyMeadows), 10);
+      expect(c.read(progressProvider).cardsIn(sunnyMeadows), 10);
     });
   });
 }

@@ -21,6 +21,7 @@ import 'progression/level.dart';
 import 'progression/level_catalogue.dart';
 import 'progression/world.dart';
 import 'state/puzzle_controller.dart';
+import 'state/puzzle_difficulty.dart';
 import 'ui/puzzle_screen.dart';
 import 'ui/sunlit_theme.dart';
 
@@ -30,10 +31,12 @@ void main() {
   runApp(const ArtworkPreviewApp());
 }
 
-/// Levels used only to pick the board size here: Sunny Meadows level 1 is
-/// Normal (4×4) and level 4 is Hard (5×5) in the level catalogue.
+/// Levels used only to pick the board size here: the first world's level 1
+/// is Normal (4×4); its first Hard (5×5) level is Wanderwick level 4.
 final _normalLevel = LevelId.first;
-final _hardLevel = LevelId(WorldId.sunnyMeadows, 4);
+final _hardLevel = levelsOf(WorldId.first)
+    .firstWhere((c) => c.difficulty == PuzzleDifficulty.hard)
+    .id;
 
 /// Asset paths already loaded once in this run (first load = cold).
 final _loadedOnce = <String>{};

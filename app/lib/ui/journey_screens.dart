@@ -33,10 +33,9 @@ Future<void> openLevel(BuildContext context, WidgetRef ref, LevelId level) {
   );
 }
 
-/// Approved location tagline (Wanderwick, 2026-11-30); others not yet named.
-String? worldTagline(WorldId w) => w == WorldId.sunnyMeadows
-    ? 'Every journey begins with a single piece!'
-    : null;
+/// A location's tagline, from its definition (Wanderwick's approved
+/// 2026-11-30); null for none.
+String? worldTagline(WorldId w) => w.definition.tagline;
 
 /// Route name of a location's level list (W5-P3: the pause panel's
 /// Levels returns to it).
@@ -61,8 +60,9 @@ void returnToLevels(BuildContext context, WorldId world) {
   if (!found) nav.push(levelSelectRoute(world));
 }
 
-/// The picture that represents a location (its finale).
-LevelId worldBanner(WorldId w) => LevelId(w, levelsPerWorld);
+/// The picture that represents a location (its definition's backdrop
+/// level: the finale, level 10, for Wanderwick).
+LevelId worldBanner(WorldId w) => LevelId(w, w.definition.backdropLevel);
 
 /// Shared page frame (W5-P3): the location's [WorldBackdrop] (evening blue,
 /// blurred artwork, vignette), a round back button, a title and an
@@ -73,7 +73,7 @@ class _Page extends StatelessWidget {
     required this.child,
     this.back = true,
     this.action,
-    this.world = WorldId.sunnyMeadows,
+    this.world = WorldId.first,
   });
 
   final String title;
@@ -205,7 +205,7 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
-    const world = WorldId.sunnyMeadows;
+    const world = WorldId.first;
     final next = progress.continueLevel;
     final worldDone =
         next == null || next.world != world || isComingSoon(next.world);
@@ -430,7 +430,7 @@ bool _previousOpen(WorldId world, ProgressData p) =>
 
 /// What [world] still needs to open (W5-P4), with "★" for stars; null
 /// once it is open. Both are needed: the previous location's level 10 and
-/// [starsToUnlockNextWorld] stars there.
+/// [starsToUnlock] stars there.
 String? worldGoalMessage(WorldId world, ProgressData p) {
   if (world.order == 0 || p.isWorldUnlocked(world)) return null;
   final before = WorldId.values[world.order - 1];
@@ -438,7 +438,7 @@ String? worldGoalMessage(WorldId world, ProgressData p) {
   final short = p.starsShortFor(world);
   if (short == 0) return 'Complete Level $levelsPerWorld to unlock';
   if (levelTenDone) return 'Collect $short more ★ to unlock';
-  return 'Collect $starsToUnlockNextWorld★ to unlock';
+  return 'Collect ${starsToUnlock(world)}★ to unlock';
 }
 
 /// Home's teaser for the next location (W5-P4): its name, what it still
@@ -457,7 +457,8 @@ class NextWorldTeaser extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final before = WorldId.values[world.order - 1];
-    final stars = math.min(progress.starsIn(before), starsToUnlockNextWorld);
+    final goalStars = starsToUnlock(world);
+    final stars = math.min(progress.starsIn(before), goalStars);
     final goal = worldGoalMessage(world, progress);
     final open = goal == null;
     final soon = isComingSoon(world);
@@ -514,14 +515,12 @@ class NextWorldTeaser extends StatelessWidget {
                     children: [
                       Expanded(
                         child: ExcludeSemantics(
-                          child: _ProgressBar(
-                            value: stars / starsToUnlockNextWorld,
-                          ),
+                          child: _ProgressBar(value: stars / goalStars),
                         ),
                       ),
                       const SizedBox(width: 8),
                       StarText(
-                        '★$stars/$starsToUnlockNextWorld',
+                        '★$stars/$goalStars',
                         key: const Key('teaser_stars'),
                         style: Sunlit.display(
                           size: 13,

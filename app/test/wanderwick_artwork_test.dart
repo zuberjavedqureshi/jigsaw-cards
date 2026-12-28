@@ -8,13 +8,14 @@ import 'package:jigsaw_cards/artwork/temporary_artwork.dart';
 import 'package:jigsaw_cards/main_artwork_preview.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/level_catalogue.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_difficulty.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/worlds.dart';
+
 /// W4-R5: the ten Wanderwick pictures in production.
 void main() {
-  LevelId l(int n) => LevelId(WorldId.sunnyMeadows, n);
+  LevelId l(int n) => LevelId(sunnyMeadows, n);
 
   /// Level → (title, the device-tested preview derivative it must equal).
   const expected = {
@@ -75,17 +76,15 @@ void main() {
   });
 
   test('levels 11–50 keep their labelled temporary pictures', () {
-    for (final c in levelCatalogue.where(
-      (c) => c.id.world != WorldId.sunnyMeadows,
-    )) {
+    for (final c in levelCatalogue.where((c) => c.id.world != sunnyMeadows)) {
       expect(usesTemporaryArtwork(c.id), isTrue, reason: c.id.key);
       expect(
         (playSourceForLevel(c.id) as CodeDrawnSource).artwork,
         isA<TemporaryLevelArtwork>(),
       );
     }
-    expect(WorldId.sunnyMeadows.title, 'Wanderwick');
-    expect(WorldId.sunnyMeadows.key, 'sunnyMeadows');
+    expect(sunnyMeadows.title, 'Wanderwick');
+    expect(sunnyMeadows.key, 'sunnyMeadows');
   });
 
   test('the preview build shows exactly the production pictures', () {

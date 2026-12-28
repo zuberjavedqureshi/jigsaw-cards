@@ -15,12 +15,13 @@ import 'package:jigsaw_cards/ui/puzzle_hud.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// W5-P5: versioned saves, one migration chain, backups, journaled
 /// writes. Fixtures in `test/fixtures/saves/` are real save shapes from
 /// each past round (generated with the domain's own shuffle and moves).
 
-LevelId w(int n) => LevelId(WorldId.sunnyMeadows, n);
+LevelId w(int n) => LevelId(sunnyMeadows, n);
 String fixture(String name) =>
     File('test/fixtures/saves/$name.json').readAsStringSync();
 Map<String, Object?> json(String raw) =>
@@ -105,7 +106,7 @@ void main() {
         41900,
         true,
         // Level 10 done with 16 stars: the older rule had opened it.
-        {WorldId.enchantedForest},
+        {enchantedForest},
       ),
       (
         'progress_w5p4',
@@ -404,7 +405,7 @@ void main() {
       expect(p.inProgress, isEmpty);
       expect(p.completed, hasLength(10));
       expect(p.coins, 1060);
-      expect(p.starsIn(WorldId.sunnyMeadows), 16);
+      expect(p.starsIn(sunnyMeadows), 16);
       // The level simply starts again.
       expect(c.read(puzzleControllerProvider.notifier).play(w(5)), isFalse);
     });

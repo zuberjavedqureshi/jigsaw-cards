@@ -7,9 +7,10 @@ import 'package:jigsaw_cards/artwork/artwork_source.dart';
 import 'package:jigsaw_cards/artwork/prototype_artwork.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/level_catalogue.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
+
+import 'support/worlds.dart';
 
 /// W4-R3: picture sources; raster pictures are known synchronously by size.
 /// Since W4-R5 the registry holds the ten Wanderwick raster pictures.
@@ -31,7 +32,7 @@ void main() {
     test('exactly the ten Wanderwick levels have raster pictures', () {
       expect(rasterArtworkRegistry, hasLength(10));
       for (final c in levelCatalogue) {
-        final wanderwick = c.id.world == WorldId.sunnyMeadows;
+        final wanderwick = c.id.world == sunnyMeadows;
         expect(
           artworkSourceForLevel(c.id) is RasterAssetSource,
           wanderwick,
@@ -81,7 +82,7 @@ void main() {
 
     for (final (level, n) in [
       (LevelId.first, 4),
-      (LevelId(WorldId.sunnyMeadows, 4), 5),
+      (LevelId(sunnyMeadows, 4), 5),
     ]) {
       test('$n×$n tiles are cut from the 1254 px source (fractional)', () {
         final c = make(level, (l) => l == level ? fruit : null);
@@ -117,7 +118,7 @@ void main() {
     });
 
     test('an unplayable level still fails with the same message', () {
-      final l = LevelId(WorldId.enchantedForest, 3);
+      final l = LevelId(enchantedForest, 3);
       final c = make(l, (_) => null);
       expect(
         () => c.read(puzzleControllerProvider),

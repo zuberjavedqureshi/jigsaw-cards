@@ -4,15 +4,17 @@ import 'package:jigsaw_cards/progression/level_catalogue.dart';
 import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_difficulty.dart';
 
+import 'support/worlds.dart';
+
 void main() {
   group('worlds', () {
     test('five worlds in journey order with stable keys and titles', () {
       expect(WorldId.values, [
-        WorldId.sunnyMeadows,
-        WorldId.enchantedForest,
-        WorldId.fantasyKingdom,
-        WorldId.oceanKingdom,
-        WorldId.skyKingdom,
+        sunnyMeadows,
+        enchantedForest,
+        fantasyKingdom,
+        oceanKingdom,
+        skyKingdom,
       ]);
       expect(
         [for (final w in WorldId.values) w.title],
@@ -41,15 +43,15 @@ void main() {
     test('first-play seed bases are explicit and distinct', () {
       final bases = {for (final w in WorldId.values) w.firstPlaySeedBase};
       expect(bases, hasLength(5));
-      expect(WorldId.sunnyMeadows.firstPlaySeedBase, 1000);
+      expect(sunnyMeadows.firstPlaySeedBase, 1000);
     });
   });
 
   group('LevelId', () {
     test('valid numbers 1…10', () {
       for (var n = 1; n <= 10; n++) {
-        final id = LevelId(WorldId.oceanKingdom, n);
-        expect(id.world, WorldId.oceanKingdom);
+        final id = LevelId(oceanKingdom, n);
+        expect(id.world, oceanKingdom);
         expect(id.number, n);
       }
     });
@@ -57,7 +59,7 @@ void main() {
     test('invalid numbers are rejected', () {
       for (final n in [-1, 0, 11, 100]) {
         expect(
-          () => LevelId(WorldId.sunnyMeadows, n),
+          () => LevelId(sunnyMeadows, n),
           throwsArgumentError,
           reason: '$n',
         );
@@ -65,20 +67,20 @@ void main() {
     });
 
     test('value equality and hashing', () {
-      final a = LevelId(WorldId.fantasyKingdom, 3);
-      final b = LevelId(WorldId.fantasyKingdom, 3);
+      final a = LevelId(fantasyKingdom, 3);
+      final b = LevelId(fantasyKingdom, 3);
       expect(a, b);
       expect(a.hashCode, b.hashCode);
-      expect(a, isNot(LevelId(WorldId.fantasyKingdom, 4)));
-      expect(a, isNot(LevelId(WorldId.oceanKingdom, 3)));
+      expect(a, isNot(LevelId(fantasyKingdom, 4)));
+      expect(a, isNot(LevelId(oceanKingdom, 3)));
       expect({a, b}, hasLength(1));
-      expect(LevelId.first, LevelId(WorldId.sunnyMeadows, 1));
+      expect(LevelId.first, LevelId(sunnyMeadows, 1));
     });
 
     test('stable keys', () {
       expect(LevelId.first.key, 'sunnyMeadows-01');
-      expect(LevelId(WorldId.skyKingdom, 10).key, 'skyKingdom-10');
-      expect(LevelId(WorldId.enchantedForest, 7).key, 'enchantedForest-07');
+      expect(LevelId(skyKingdom, 10).key, 'skyKingdom-10');
+      expect(LevelId(enchantedForest, 7).key, 'enchantedForest-07');
       final keys = {for (final c in levelCatalogue) c.id.key};
       expect(keys, hasLength(50));
     });
@@ -103,12 +105,12 @@ void main() {
     });
 
     test('exact approved Hard distribution', () {
-      const expected = {
-        WorldId.sunnyMeadows: (normal: 7, hard: [4, 7, 10]),
-        WorldId.enchantedForest: (normal: 6, hard: [3, 5, 8, 10]),
-        WorldId.fantasyKingdom: (normal: 5, hard: [2, 4, 6, 8, 10]),
-        WorldId.oceanKingdom: (normal: 4, hard: [2, 4, 5, 7, 9, 10]),
-        WorldId.skyKingdom: (normal: 3, hard: [2, 3, 5, 6, 8, 9, 10]),
+      final expected = {
+        sunnyMeadows: (normal: 7, hard: [4, 7, 10]),
+        enchantedForest: (normal: 6, hard: [3, 5, 8, 10]),
+        fantasyKingdom: (normal: 5, hard: [2, 4, 6, 8, 10]),
+        oceanKingdom: (normal: 4, hard: [2, 4, 5, 7, 9, 10]),
+        skyKingdom: (normal: 3, hard: [2, 3, 5, 6, 8, 9, 10]),
       };
       expected.forEach((world, want) {
         final levels = levelsOf(world);

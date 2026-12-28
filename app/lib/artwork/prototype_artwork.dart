@@ -16,10 +16,8 @@ import 'artwork_source.dart';
 /// Wanderwick levels 1–10 (internal key `sunnyMeadows`) and their pictures,
 /// in level order, taken from the production registry.
 final Map<LevelId, RasterAssetSource> wanderwickPreviewLevels = {
-  for (var n = 1; n <= levelsPerWorld; n++)
-    LevelId(WorldId.sunnyMeadows, n):
-        rasterArtworkRegistry[levelConfigFor(LevelId(WorldId.sunnyMeadows, n))
-            .artworkId]!,
+  for (final c in levelsOf(WorldId.first))
+    c.id: rasterArtworkRegistry[c.artworkId]!,
 };
 
 /// Every preview picture, in level order (for the "both sizes" list and the

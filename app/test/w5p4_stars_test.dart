@@ -15,11 +15,12 @@ import 'package:jigsaw_cards/ui/journey_screens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// W5-P4: per-board star targets, standard replay coins, and the 24-star
 /// goal that opens the next location (with its UI).
 
-LevelId w(int n) => LevelId(WorldId.sunnyMeadows, n);
+LevelId w(int n) => LevelId(sunnyMeadows, n);
 const rules = ScoringRules();
 const normal = PuzzleDifficulty.normal;
 const hard = PuzzleDifficulty.hard;
@@ -265,34 +266,34 @@ void main() {
   group('world star goal', () {
     test('world stars are the sum of the best stars of its levels', () {
       final p = meadows([3, 2, 1, 3, 3, 1, 2, 2, 1, 3]);
-      expect(p.starsIn(WorldId.sunnyMeadows), 21);
-      expect(p.starsIn(WorldId.enchantedForest), 0);
+      expect(p.starsIn(sunnyMeadows), 21);
+      expect(p.starsIn(enchantedForest), 0);
     });
 
     test('the next world needs level 10 AND 24★', () {
-      const forest = WorldId.enchantedForest;
+      const forest = enchantedForest;
       // 27★ but level 10 not done.
       final nine = meadows([3, 3, 3, 3, 3, 3, 3, 3, 3]);
       expect(nine.isWorldUnlocked(forest), isFalse);
       // Level 10 done with 23★.
       final short = meadows([3, 3, 3, 3, 3, 2, 2, 2, 1, 1]);
-      expect(short.starsIn(WorldId.sunnyMeadows), 23);
+      expect(short.starsIn(sunnyMeadows), 23);
       expect(short.isWorldUnlocked(forest), isFalse);
       expect(short.isUnlocked(LevelId(forest, 1)), isFalse);
       expect(short.continueLevel, isNull);
       // 24★: open.
       final enough = meadows([3, 3, 3, 3, 3, 3, 2, 2, 1, 1]);
-      expect(enough.starsIn(WorldId.sunnyMeadows), 24);
+      expect(enough.starsIn(sunnyMeadows), 24);
       expect(enough.isWorldUnlocked(forest), isTrue);
       expect(enough.isUnlocked(LevelId(forest, 2)), isFalse);
     });
 
     test('a replay that reaches 24★ opens the world, and it is saved', () {
       final c = controller(meadows([3, 3, 3, 3, 3, 2, 2, 2, 1, 1]).encode());
-      expect(data(c).isWorldUnlocked(WorldId.enchantedForest), isFalse);
+      expect(data(c).isWorldUnlocked(enchantedForest), isFalse);
       prog(c).complete(w(10), moves: 5); // 1★ → 3★: 25★
-      expect(data(c).isWorldUnlocked(WorldId.enchantedForest), isTrue);
-      expect(data(c).unlockedWorlds, contains(WorldId.enchantedForest));
+      expect(data(c).isWorldUnlocked(enchantedForest), isTrue);
+      expect(data(c).unlockedWorlds, contains(enchantedForest));
       final saved = (c.read(progressStoreProvider) as MemoryProgressStore).data;
       expect(saved, contains('"unlockedWorlds":["enchantedForest"]'));
     });
@@ -303,10 +304,10 @@ void main() {
         [
           3, 3, 3, 3, 3, 2, 2, 2, 1, 1, //
         ],
-        open: {WorldId.enchantedForest},
+        open: {enchantedForest},
       );
       final reloaded = ProgressData.decode(open.encode());
-      expect(reloaded.isWorldUnlocked(WorldId.enchantedForest), isTrue);
+      expect(reloaded.isWorldUnlocked(enchantedForest), isTrue);
       // An older save, made when level 10 alone opened the next world:
       // the world it had opened stays open with only 10★.
       final old = meadows([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]).encode().replaceAll(
@@ -315,8 +316,8 @@ void main() {
       );
       expect(old.contains('unlockedWorlds'), isFalse);
       final p = ProgressData.decode(old);
-      expect(p.starsIn(WorldId.sunnyMeadows), 10);
-      expect(p.isWorldUnlocked(WorldId.enchantedForest), isTrue);
+      expect(p.starsIn(sunnyMeadows), 10);
+      expect(p.isWorldUnlocked(enchantedForest), isTrue);
       // An older save without level 10: still locked (needs both now).
       final early = ProgressData.decode(
         meadows([3, 3, 3]).encode().replaceAll(
@@ -324,17 +325,17 @@ void main() {
           '',
         ),
       );
-      expect(early.isWorldUnlocked(WorldId.enchantedForest), isFalse);
+      expect(early.isWorldUnlocked(enchantedForest), isFalse);
       // A world already played stays open.
       final played = ProgressData.decode(
-        ProgressData(completed: {LevelId(WorldId.enchantedForest, 1)})
+        ProgressData(completed: {LevelId(enchantedForest, 1)})
             .encode()
             .replaceAll(
               RegExp(r'"schemaVersion":\d+,|,"unlockedWorlds":\[[^\]]*\]'),
               '',
             ),
       );
-      expect(played.isWorldUnlocked(WorldId.enchantedForest), isTrue);
+      expect(played.isWorldUnlocked(enchantedForest), isTrue);
     });
 
     test('old saves still load: progress, coins, bests and puzzles', () {
@@ -367,7 +368,7 @@ void main() {
     });
 
     test('teaser messages', () {
-      const forest = WorldId.enchantedForest;
+      const forest = enchantedForest;
       expect(
         worldGoalMessage(forest, ProgressData.empty),
         'Collect 24★ to unlock',
@@ -388,10 +389,7 @@ void main() {
         worldGoalMessage(forest, meadows([3, 3, 3, 3, 3, 3, 3, 3, 3, 3])),
         isNull,
       );
-      expect(
-        worldGoalMessage(WorldId.sunnyMeadows, ProgressData.empty),
-        isNull,
-      );
+      expect(worldGoalMessage(sunnyMeadows, ProgressData.empty), isNull);
     });
   });
 
@@ -548,9 +546,7 @@ void main() {
         expect(find.text('+${r.coins}'), findsOneWidget);
         expect(find.byKey(const Key('new_best')), findsNothing);
         expect(find.byKey(const Key('result_best')), findsNothing);
-        final total = h.container
-            .read(progressProvider)
-            .starsIn(WorldId.sunnyMeadows);
+        final total = h.container.read(progressProvider).starsIn(sunnyMeadows);
         expect(worldText(), '$total/30');
       });
 

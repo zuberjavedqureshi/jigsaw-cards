@@ -4,7 +4,6 @@ import 'package:jigsaw_cards/main.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progress.dart';
 import 'package:jigsaw_cards/progression/scoring.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/puzzle_difficulty.dart';
 import 'package:jigsaw_cards/ui/journey_screens.dart';
@@ -14,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// W5-P3 fixes from device review: fast moves always complete, quick
 /// follow-up moves are accepted at once, eligible-tile progress, face
@@ -51,7 +51,7 @@ Future<void> flick(Harness h, GridCell from, GridCell to) async {
   await g.up();
 }
 
-LevelId w(int n) => LevelId(WorldId.sunnyMeadows, n);
+LevelId w(int n) => LevelId(sunnyMeadows, n);
 
 /// Level 4 is the first Hard (5×5) level.
 final hard = w(4);
@@ -298,7 +298,7 @@ void main() {
       final c = await pumpApp(
         tester,
         completedUpTo(3),
-        home: const LevelSelectScreen(world: WorldId.sunnyMeadows),
+        home: const LevelSelectScreen(world: sunnyMeadows),
       );
       await tester.tap(find.byKey(Key('level_${hard.key}')));
       await tester.pump();

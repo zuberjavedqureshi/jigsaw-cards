@@ -8,17 +8,17 @@ import 'package:jigsaw_cards/main.dart';
 import 'package:jigsaw_cards/progression/cards.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progress.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/puzzle_difficulty.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 final l1 = LevelId.first;
-final l2 = LevelId(WorldId.sunnyMeadows, 2);
-final l4 = LevelId(WorldId.sunnyMeadows, 4);
+final l2 = LevelId(sunnyMeadows, 2);
+final l4 = LevelId(sunnyMeadows, 4);
 
 ({ProviderContainer c, MemoryProgressStore store}) make([
   MemoryProgressStore? store,
@@ -54,7 +54,7 @@ void main() {
   group('temporary pictures', () {
     test('levels without approved art get a labelled temporary picture', () {
       // Level 11 (Enchanted Forest 1); Wanderwick 1–10 have art since W4-R5.
-      final l11 = LevelId(WorldId.enchantedForest, 1);
+      final l11 = LevelId(enchantedForest, 1);
       final src = playSourceForLevel(l11);
       expect(src, isA<CodeDrawnSource>());
       final art = (src as CodeDrawnSource).artwork;
@@ -110,10 +110,7 @@ void main() {
     test('rarity: Normal common, Hard rare, level 10 epic', () {
       expect(cardForLevel(l1).rarity, CardRarity.common);
       expect(cardForLevel(l4).rarity, CardRarity.rare);
-      expect(
-        cardForLevel(LevelId(WorldId.oceanKingdom, 10)).rarity,
-        CardRarity.epic,
-      );
+      expect(cardForLevel(LevelId(oceanKingdom, 10)).rarity, CardRarity.epic);
       expect(allCards, hasLength(50));
     });
   });
@@ -154,7 +151,7 @@ void main() {
     });
 
     test('level keys parse back', () {
-      expect(levelIdFromKey('skyKingdom-10'), LevelId(WorldId.skyKingdom, 10));
+      expect(levelIdFromKey('skyKingdom-10'), LevelId(skyKingdom, 10));
       expect(levelIdFromKey('skyKingdom-11'), isNull);
       expect(levelIdFromKey('x'), isNull);
     });

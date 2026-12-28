@@ -1,27 +1,30 @@
 import '../state/puzzle_difficulty.dart';
+import '../worlds/world_definition.dart';
 import 'level.dart';
 import 'world.dart';
 
-/// Hard (5×5) level numbers per world; every other level is Normal (4×4).
-/// Approved World Journey distribution; level 10 is always Hard.
-const hardLevels = <WorldId, Set<int>>{
-  WorldId.sunnyMeadows: {4, 7, 10},
-  WorldId.enchantedForest: {3, 5, 8, 10},
-  WorldId.fantasyKingdom: {2, 4, 6, 8, 10},
-  WorldId.oceanKingdom: {2, 4, 5, 7, 9, 10},
-  WorldId.skyKingdom: {2, 3, 5, 6, 8, 9, 10},
-};
+/// The definition of [level] in its world's file, or null for a level of a
+/// coming-soon world.
+LevelDefinition? levelDefinitionFor(LevelId level) =>
+    level.world.definition.levels?[level.number - 1];
 
-/// Every level, in play order (world order, then level number). Built from
-/// [hardLevels]; each level's picture id is its level key.
+PuzzleDifficulty _difficulty(WorldId world, int n) {
+  final levels = world.definition.levels;
+  if (levels != null) return levels[n - 1].difficulty;
+  return (world.definition.plannedHardLevels ?? const {}).contains(n)
+      ? PuzzleDifficulty.hard
+      : PuzzleDifficulty.normal;
+}
+
+/// Every level, in play order (world order, then level number), read from
+/// the world definitions (W6-P1). Coming-soon worlds give their planned
+/// levels (no pictures). Each level's picture id is its level key.
 final List<LevelConfig> levelCatalogue = List.unmodifiable([
   for (final world in WorldId.values)
     for (var n = 1; n <= levelsPerWorld; n++)
       LevelConfig(
         id: LevelId(world, n),
-        difficulty: (hardLevels[world] ?? const {}).contains(n)
-            ? PuzzleDifficulty.hard
-            : PuzzleDifficulty.normal,
+        difficulty: _difficulty(world, n),
         artworkId: ArtworkId(LevelId(world, n).key),
       ),
 ]);

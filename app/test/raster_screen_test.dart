@@ -10,12 +10,12 @@ import 'package:jigsaw_cards/artwork/prototype_artwork.dart';
 import 'package:jigsaw_cards/artwork/raster_artwork.dart';
 import 'package:jigsaw_cards/game/puzzle_game.dart';
 import 'package:jigsaw_cards/progression/level.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/ui/puzzle_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// Stands in for the real loader: real image decoding cannot complete on
 /// the widget-test clock, so the picture is decoded once in [setUpAll] and
@@ -48,7 +48,7 @@ class FakeLoader {
 }
 
 final _fruit = prototypeArtwork[0]; // Wanderwick level 1
-final _hard = LevelId(WorldId.sunnyMeadows, 4);
+final _hard = LevelId(sunnyMeadows, 4);
 
 /// The real puzzle screen on [level] showing [_fruit] (a raster picture).
 Future<Harness> pumpRaster(

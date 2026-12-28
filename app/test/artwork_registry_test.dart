@@ -6,12 +6,13 @@ import 'package:jigsaw_cards/artwork/artwork_source.dart';
 import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/level_catalogue.dart';
-import 'package:jigsaw_cards/progression/world.dart';
+
+import 'support/worlds.dart';
 
 /// Production registry since W4-R5: the ten Wanderwick raster pictures.
 /// Levels 11–50 have no registered picture (they use temporary pictures).
 void main() {
-  LevelId w(int n) => LevelId(WorldId.sunnyMeadows, n);
+  LevelId w(int n) => LevelId(sunnyMeadows, n);
 
   test('no code-drawn picture is registered any more (Sunny Castle kept, '
       'unregistered)', () {
@@ -27,9 +28,7 @@ void main() {
       expect(s, isA<RasterAssetSource>(), reason: w(n).key);
       expect(s!.sourceSize, const Size(1254, 1254));
     }
-    final others = levelCatalogue.where(
-      (c) => c.id.world != WorldId.sunnyMeadows,
-    );
+    final others = levelCatalogue.where((c) => c.id.world != sunnyMeadows);
     expect(others, hasLength(40));
     for (final c in others) {
       expect(isPlayable(c.id), isFalse, reason: c.id.key);
@@ -38,7 +37,7 @@ void main() {
   });
 
   test('an unregistered level is rejected with a clear error', () {
-    final l = LevelId(WorldId.enchantedForest, 3);
+    final l = LevelId(enchantedForest, 3);
     expect(
       () => playableArtworkFor(l),
       throwsA(

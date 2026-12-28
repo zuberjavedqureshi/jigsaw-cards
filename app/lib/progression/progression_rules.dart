@@ -1,4 +1,5 @@
 import 'level.dart';
+import 'level_catalogue.dart';
 import 'world.dart';
 
 /// Pure World Journey progression rules (no Flutter, no Riverpod, no
@@ -25,14 +26,18 @@ LevelId? nextLevel(LevelId level) {
   return LevelId(WorldId.values[w + 1], 1);
 }
 
-/// Stars a player needs in a world (out of 30) to open the next world,
-/// together with that world's level 10 (W5-P4).
-const starsToUnlockNextWorld = 24;
+/// Stars a player needs in the world before [world] (out of 30) to open
+/// [world], together with that world's level 10 (W5-P4; W6-P1: the
+/// previous world's `starsToUnlockNextWorld`, 24 for Wanderwick). 0 for the
+/// first world.
+int starsToUnlock(WorldId world) => world.order == 0
+    ? 0
+    : WorldId.values[world.order - 1].starsToUnlockNextWorld;
 
 /// Whether [world]'s goal is met: the previous world's level 10 is
-/// completed AND the previous world holds at least
-/// [starsToUnlockNextWorld] best stars ([worldStars] of it; unknown counts
-/// as none). The first world needs nothing.
+/// completed AND the previous world holds at least [starsToUnlock] best
+/// stars ([worldStars] of it; unknown counts as none). The first world
+/// needs nothing.
 bool meetsWorldGoal(
   WorldId world,
   Set<LevelId> completed, {
@@ -41,7 +46,7 @@ bool meetsWorldGoal(
   if (world.order == 0) return true;
   final before = WorldId.values[world.order - 1];
   return worldComplete(before, completed) &&
-      (worldStars?.call(before) ?? 0) >= starsToUnlockNextWorld;
+      (worldStars?.call(before) ?? 0) >= starsToUnlock(world);
 }
 
 /// Whether [level] can be played: the first level always; a world's first
@@ -66,10 +71,12 @@ bool isUnlocked(
 bool worldComplete(WorldId world, Set<LevelId> completed) =>
     completed.contains(LevelId(world, levelsPerWorld));
 
-/// Deterministic seed for the first play of [level]: the world's explicit
-/// [WorldId.firstPlaySeedBase] plus the level's position. Stable across
-/// runs and devices (never Dart's `hashCode`). Sunny Meadows level 1 is
-/// 1000, the seed of the approved M3.3 fixture. Replays use a fresh random
+/// Deterministic seed for the first play of [level]: the `firstPlaySeed`
+/// of its definition (W6-P1; Wanderwick 1000–1009, level 1 being the seed
+/// of the approved M3.3 fixture). A coming-soon world's planned levels use
+/// its [WorldId.firstPlaySeedBase] plus the level's position. Stable across
+/// runs and devices (never Dart's `hashCode`). Replays use a fresh random
 /// seed instead. Not a save system: it only fixes the first layout.
 int firstPlaySeed(LevelId level) =>
+    levelDefinitionFor(level)?.firstPlaySeed ??
     level.world.firstPlaySeedBase + (level.number - 1);

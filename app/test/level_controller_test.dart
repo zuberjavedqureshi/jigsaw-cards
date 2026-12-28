@@ -4,13 +4,13 @@ import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
 import 'package:jigsaw_cards/game/praise/praise_rules.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progression_rules.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/puzzle_difficulty.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// The M3.3 seed-1000 arrangement (verified against the domain shuffle).
 /// Seed 1000 is also Sunny Meadows level 1's first-play seed.
@@ -20,9 +20,9 @@ void main() {
   final normalGrid = GridSize(4, 4);
   final sunnySource = SourceSize(1024, 1024);
   final unavailable = [
-    LevelId(WorldId.sunnyMeadows, 2),
-    LevelId(WorldId.sunnyMeadows, 4), // Hard
-    LevelId(WorldId.skyKingdom, 10),
+    LevelId(sunnyMeadows, 2),
+    LevelId(sunnyMeadows, 4), // Hard
+    LevelId(skyKingdom, 10),
   ];
 
   /// A container; [seed] overrides the initial seed (as the existing tests

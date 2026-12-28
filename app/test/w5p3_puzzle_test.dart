@@ -8,7 +8,6 @@ import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progress.dart';
 import 'package:jigsaw_cards/progression/progression_rules.dart';
 import 'package:jigsaw_cards/progression/scoring.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/settings.dart';
 import 'package:jigsaw_cards/ui/game_widgets.dart';
@@ -18,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// W5-P3: the slim gameplay HUD with cumulative face milestones, the
 /// Level completed screen, the pause panel, joined-tile seams and the
@@ -28,7 +28,7 @@ const groupSeed = 1000;
 final lCells = {GridCell(1, 1), GridCell(2, 1), GridCell(2, 2)};
 
 /// The first Hard (5×5) level in Wanderwick.
-final hardLevel = LevelId(WorldId.sunnyMeadows, 4);
+final hardLevel = LevelId(sunnyMeadows, 4);
 
 MilestoneProgressBar bar(WidgetTester t) =>
     t.widget<MilestoneProgressBar>(find.byKey(const Key('progress')));
@@ -795,7 +795,7 @@ void main() {
       for (var i = 0; i < 100 && h.state.level == LevelId.first; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
-      expect(h.state.level, LevelId(WorldId.sunnyMeadows, 2));
+      expect(h.state.level, LevelId(sunnyMeadows, 2));
       expect(h.state.replay, isFalse);
       await h.settle(frames: 10);
       expect(find.byKey(const Key('completion')), findsNothing);

@@ -171,7 +171,7 @@ final class ProgressData {
 
   /// Worlds opened so far beyond the first (W5-P4). A world opens once the
   /// previous world's level 10 is done and it holds
-  /// [starsToUnlockNextWorld] stars; once open it stays open, even for a
+  /// [starsToUnlock] stars; once open it stays open, even for a
   /// save that opened it under the older rule (level 10 alone).
   final Set<WorldId> unlockedWorlds;
 
@@ -199,9 +199,9 @@ final class ProgressData {
   int starsShortFor(WorldId world) {
     if (world.order == 0) return 0;
     final before = WorldId.values[world.order - 1];
-    return (starsToUnlockNextWorld - starsIn(before)).clamp(
+    return (starsToUnlock(world) - starsIn(before)).clamp(
       0,
-      starsToUnlockNextWorld,
+      starsToUnlock(world),
     );
   }
 

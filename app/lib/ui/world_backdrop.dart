@@ -14,16 +14,18 @@ import '../progression/world.dart';
 import '../state/puzzle_controller.dart';
 import 'sunlit_theme.dart';
 
-/// A location's accent colour (W5-P3). Wanderwick: warm lantern gold.
-/// Locations without a defined accent use the album gold.
-Color worldAccent(WorldId world) => switch (world) {
-  WorldId.sunnyMeadows => Sunlit.lanternGold,
-  _ => Sunlit.gold,
+/// A location's accent colour (W5-P3), from its definition's theme
+/// (Wanderwick: warm lantern gold). Locations without one use the album
+/// gold.
+Color worldAccent(WorldId world) => switch (world.definition.theme.accent) {
+  final int argb => Color(argb),
+  null => Sunlit.gold,
 };
 
 /// The picture whose blurred colours tint a location's backdrop: its
-/// finale (level 10).
-LevelId backdropLevel(WorldId world) => LevelId(world, levelsPerWorld);
+/// definition's backdrop level (the finale, level 10, for Wanderwick).
+LevelId backdropLevel(WorldId world) =>
+    LevelId(world, world.definition.backdropLevel);
 
 /// The Storybook Card Album backdrop (W5-P3): an evening-blue field with a
 /// blurred, darkened version of the location's artwork, a vignette and a

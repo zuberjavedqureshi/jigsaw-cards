@@ -8,7 +8,6 @@ import 'package:jigsaw_cards/artwork/artwork_source.dart';
 import 'package:jigsaw_cards/main.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progress.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/ui/album.dart';
 import 'package:jigsaw_cards/ui/game_widgets.dart';
@@ -17,11 +16,12 @@ import 'package:jigsaw_cards/ui/world_backdrop.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// W5-P3 Phase A: shared visual foundation, world backdrop, display font
 /// and the Wanderwick album home screen.
 void main() {
-  LevelId w(int n) => LevelId(WorldId.sunnyMeadows, n);
+  LevelId w(int n) => LevelId(sunnyMeadows, n);
 
   ProviderContainer make(ProgressData data) {
     final c = ProviderContainer(
@@ -278,8 +278,8 @@ void main() {
 
   group('world backdrop', () {
     test('Wanderwick: lantern-gold accent, tinted by its finale picture', () {
-      expect(worldAccent(WorldId.sunnyMeadows), Sunlit.lanternGold);
-      expect(backdropLevel(WorldId.sunnyMeadows), w(10));
+      expect(worldAccent(sunnyMeadows), Sunlit.lanternGold);
+      expect(backdropLevel(sunnyMeadows), w(10));
       expect(
         (artworkSourceForLevel(w(10))! as RasterAssetSource).assetPath,
         'assets/artwork/sunnyMeadows/sunnyMeadows-10.webp',
@@ -337,7 +337,7 @@ void main() {
         child: MediaQuery(
           data: MediaQueryData(disableAnimations: reduce),
           child: const MaterialApp(
-            home: WorldBackdrop(world: WorldId.sunnyMeadows, child: Text('x')),
+            home: WorldBackdrop(world: sunnyMeadows, child: Text('x')),
           ),
         ),
       );

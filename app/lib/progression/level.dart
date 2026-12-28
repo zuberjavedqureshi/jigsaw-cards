@@ -20,8 +20,8 @@ final class LevelId {
 
   const LevelId._(this.world, this.number);
 
-  /// Sunny Meadows, Level 1: where the journey starts.
-  static const first = LevelId._(WorldId.sunnyMeadows, 1);
+  /// The first world's Level 1: where the journey starts.
+  static const first = LevelId._(WorldId.first, 1);
 
   final WorldId world;
   final int number;

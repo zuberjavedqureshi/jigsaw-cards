@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
-import '../progression/world.dart';
 import 'artwork_source.dart';
 import 'puzzle_artwork.dart';
 
@@ -15,37 +14,32 @@ final Map<ArtworkId, PuzzleArtwork> artworkRegistry = Map.unmodifiable(
   <ArtworkId, PuzzleArtwork>{},
 );
 
-/// The Wanderwick pictures (W4-R5, 2026-12-01): WebP q90, 1254 × 1254, in
-/// `assets/artwork/sunnyMeadows/`, each file named after its level key.
-/// Titles by level number. Approved for production 2026-12-12; provenance in
-/// `artwork/provenance/sunnyMeadows-NN.md`.
-const wanderwickPictureTitles = <int, String>{
-  1: 'Fruit Market',
-  2: 'Coral Reef Guardian',
-  3: "The Toymaker's Shelf",
-  4: 'Fishing Harbour',
-  5: 'Red Panda Autumn',
-  6: 'The Flower Courier',
-  7: 'Steam Train Gorge',
-  8: 'Puffin Clifftop',
-  9: 'Balloon Morning',
-  10: 'Lantern Treehouse Village',
-};
-
 /// Bundled raster pictures registered for levels (W4-R3, PRD VI-11), keyed
-/// by artwork id (= level key). Since W4-R5: the ten Wanderwick levels.
-final Map<ArtworkId, RasterAssetSource>
-rasterArtworkRegistry = Map.unmodifiable({
-  for (final MapEntry(key: n, value: title) in wanderwickPictureTitles.entries)
-    levelConfigFor(LevelId(WorldId.sunnyMeadows, n))
-        .artworkId: RasterAssetSource(
-      assetId: LevelId(WorldId.sunnyMeadows, n).key,
-      assetPath:
-          'assets/artwork/sunnyMeadows/${LevelId(WorldId.sunnyMeadows, n).key}.webp',
-      title: title,
-      pixelSize: const Size(1254, 1254),
-    ),
-});
+/// by artwork id (= level key), read from the world definitions (W6-P1):
+/// each level's picture, titled with its card name. Since W4-R5: the ten
+/// Wanderwick levels.
+final Map<ArtworkId, RasterAssetSource> rasterArtworkRegistry =
+    Map.unmodifiable({
+      for (final c in levelCatalogue)
+        if (levelDefinitionFor(c.id) case final level?)
+          c.artworkId: RasterAssetSource(
+            assetId: _fileId(level.artwork.asset),
+            assetPath: level.artwork.asset,
+            title: level.cardName,
+            pixelSize: Size(
+              level.artwork.pixelSize.toDouble(),
+              level.artwork.pixelSize.toDouble(),
+            ),
+          ),
+    });
+
+/// The file name of [asset] without its extension (its asset id, and the
+/// name of its provenance record).
+String _fileId(String asset) {
+  final name = asset.split('/').last;
+  final dot = name.lastIndexOf('.');
+  return dot < 0 ? name : name.substring(0, dot);
+}
 
 /// The code-drawn picture registered under [id], or null.
 PuzzleArtwork? artworkFor(ArtworkId id) => artworkRegistry[id];

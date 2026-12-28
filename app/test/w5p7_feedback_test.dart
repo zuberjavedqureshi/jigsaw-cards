@@ -9,7 +9,6 @@ import 'package:jigsaw_cards/feedback/sounds.dart';
 import 'package:jigsaw_cards/game/puzzle_game_bridge.dart';
 import 'package:jigsaw_cards/progression/level.dart';
 import 'package:jigsaw_cards/progression/progress.dart';
-import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/settings.dart';
 import 'package:jigsaw_cards/ui/game_widgets.dart';
@@ -20,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_domain/puzzle_domain.dart';
 
 import 'puzzle_test_harness.dart';
+import 'support/worlds.dart';
 
 /// W5-P7: the ElevenLabs sound effects and subtle haptics. The feedback
 /// map, the one gate every sound and haptic goes through (settings,
@@ -576,7 +576,7 @@ void main() {
       final sounds = <GameSound>[];
       final h = await pumpPuzzle(tester, soundLog: sounds);
       sounds.clear();
-      ctl(h).start(LevelId(WorldId.sunnyMeadows, 4));
+      ctl(h).start(LevelId(sunnyMeadows, 4));
       h.container.read(hardIntroRoundProvider.notifier).set(h.state.round);
       await tester.pump();
       for (var i = 0; i < 20; i++) {
@@ -753,7 +753,7 @@ void main() {
         soundLog: sounds,
         settings: settings,
       );
-      ctl(h).start(LevelId(WorldId.sunnyMeadows, 4));
+      ctl(h).start(LevelId(sunnyMeadows, 4));
       h.container.read(hardIntroRoundProvider.notifier).set(h.state.round);
       await tester.pump();
       expect(find.byKey(const Key('hard_intro')), findsOneWidget);
