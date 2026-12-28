@@ -1,33 +1,84 @@
-# Development/debug APK distribution for the product owner.
-# Builds a DEBUG APK (debug-signed, not for release) and uploads it as a
-# workflow artifact. No release signing, no store publishing.
-name: Android debug APK
+# CI (W6-P2): every push and pull request runs the checks, and only if
+# they all pass builds a DEBUG APK (debug-signed, not for release) and
+# uploads it as a workflow artifact. No release signing, no store
+# publishing.
+name: CI
 
 on:
   push:
-    branches:
-      - feature/m1-1-core-puzzle-gameplay
-      - feature/gameplay-free-placement-reveal
-      - feature/gameplay-picture-swap
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   # Versions this repository is developed and validated with.
   FLUTTER_VERSION: "3.50.1"
   JAVA_VERSION: "21"
-  # Path relative to app/ (the Flutter project inside the pub workspace).
-  APK_PATH: build/app/outputs/flutter-apk/app-debug.apk
+  FLUTTER_SUPPRESS_ANALYTICS: "true"
 
 jobs:
+  checks:
+    name: Analyze, format, tests and checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          # Caches the Flutter SDK and the pub cache (keyed on the
+          # workspace's pubspec.lock).
+          cache: true
+          cache-key: flutter-:os:-:channel:-:version:-:arch:
+          pub-cache-key: flutter-pub-:os:-:version:-${{ hashFiles('pubspec.lock') }}
+
+      - name: Show toolchain versions
+        run: flutter --version
+
+      - name: Resolve dependencies (pub workspace)
+        run: flutter pub get
+
+      - name: Analyze (app)
+        working-directory: app
+        run: flutter analyze
+
+      - name: Analyze (domain)
+        working-directory: packages/puzzle_domain
+        run: dart analyze --fatal-infos
+
+      - name: Format check
+        run: dart format --output=none --set-exit-if-changed app/lib app/test packages/puzzle_domain
+
+      - name: Flutter tests
+        working-directory: app
+        run: flutter test
+
+      - name: Domain tests
+        working-directory: packages/puzzle_domain
+        run: dart test
+
+      - name: World definitions check
+        run: tool/check_worlds.sh
+
+      - name: Artwork check
+        run: tool/check_artwork.sh
+
+      - name: Domain boundary check
+        run: tool/check_domain_boundary.sh
+
   build-debug-apk:
     name: Build debug APK
+    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -50,6 +101,8 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+          cache-key: flutter-:os:-:channel:-:version:-:arch:
+          pub-cache-key: flutter-pub-:os:-:version:-${{ hashFiles('pubspec.lock') }}
 
       - name: Show toolchain versions
         run: |
@@ -62,23 +115,27 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug
 
-      - name: Verify APK exists
+      - name: Find and describe the APK
+        id: apk
         run: |
-          if [ ! -s "$APK_PATH" ]; then
-            echo "::error title=APK missing::Expected debug APK not found at app/$APK_PATH"
+          # The production flavor names it app-production-debug.apk.
+          apk=$(find build/app/outputs/flutter-apk -name '*debug.apk' | head -1)
+          if [ -z "$apk" ] || [ ! -s "$apk" ]; then
+            echo "::error title=APK missing::No debug APK in app/build/app/outputs/flutter-apk"
             ls -la build/app/outputs/flutter-apk/ || true
             exit 1
           fi
-          size=$(stat -c %s "$APK_PATH")
-          sha=$(sha256sum "$APK_PATH" | cut -d' ' -f1)
-          echo "APK: app/$APK_PATH ($size bytes), sha256 $sha"
+          size=$(stat -c %s "$apk")
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          echo "path=app/$apk" >> "$GITHUB_OUTPUT"
+          echo "APK: app/$apk ($size bytes), sha256 $sha"
           {
             echo "### Debug APK built"
             echo ""
             echo "- Commit: \`${GITHUB_SHA::7}\` on \`${GITHUB_REF_NAME}\`"
             echo "- Size: $((size / 1024 / 1024)) MB"
             echo "- SHA-256: \`$sha\`"
-            echo "- Download the **jigsaw-cards-gameplay-debug** artifact below (kept 14 days)."
+            echo "- Download the **jigsaw-cards-debug** artifact below (kept 14 days)."
             echo ""
             echo "Debug build only: debug-signed, not for release."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -86,8 +143,8 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: jigsaw-cards-gameplay-debug
-          path: app/${{ env.APK_PATH }}
+          name: jigsaw-cards-debug
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
           # The APK is already compressed.
