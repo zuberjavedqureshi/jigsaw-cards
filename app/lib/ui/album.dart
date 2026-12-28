@@ -166,6 +166,7 @@ class AlbumSlot extends StatelessWidget {
       ),
     };
     return Semantics(
+      container: true,
       button: onTap != null,
       label: label,
       excludeSemantics: true,

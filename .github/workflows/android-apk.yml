@@ -152,6 +152,6 @@ jobs:
           name: jigsaw-cards-debug
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 5
           # The APK is already compressed.
           compression-level: 0

@@ -9,6 +9,7 @@ import 'package:jigsaw_cards/progression/progress.dart';
 import 'package:jigsaw_cards/progression/scoring.dart';
 import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
+import 'package:jigsaw_cards/ui/game_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'puzzle_test_harness.dart';
@@ -217,41 +218,53 @@ void main() {
       await t.pump();
     }
 
-    String status(WidgetTester t, String world) {
-      final w = t.widget(find.byKey(Key('world_status_$world')));
-      return (w as dynamic).text as String;
-    }
-
-    // W6-P3: Enchanted Forest has content, so after Wanderwick it opens;
-    // Fantasy Kingdom is the first coming-soon world.
-    testWidgets('goal reached: Enchanted Forest opens; the world after it '
-        'shows its goal and "Coming soon"', (t) async {
-      await pumpHome(t, done(24));
-      expect(find.bySemanticsLabel('Unlocked!'), findsOneWidget);
-      await t.tap(find.byKey(const Key('worlds')));
+    Future<void> settle(WidgetTester t) async {
       for (var i = 0; i < 20; i++) {
         await t.pump(const Duration(milliseconds: 50));
       }
-      expect(status(t, 'enchantedForest'), '0 / 10 levels completed');
+    }
+
+    /// Shows location [index] in Home's carousel (W6-P4).
+    Future<void> show(WidgetTester t, int index) async {
+      await t.tap(find.byKey(Key('page_dot_$index')));
+      await settle(t);
+    }
+
+    String goal(WidgetTester t, String world) =>
+        t.widget<StarText>(find.byKey(Key('world_goal_$world'))).text;
+    GameButton button(WidgetTester t) =>
+        t.widget<GameButton>(find.byKey(const Key('continue')));
+
+    // W6-P3: Enchanted Forest has content, so after Wanderwick it opens;
+    // Fantasy Kingdom is the first coming-soon world. W6-P4: Home's
+    // carousel shows each location's state.
+    testWidgets('goal reached: Enchanted Forest opens; the world after it '
+        'shows its goal and "Coming soon"', (t) async {
+      await pumpHome(t, done(24));
+      expect(button(t).label, 'Play · Level 1');
+      expect(find.byKey(const Key('backdrop_enchantedForest')), findsOneWidget);
+      await show(t, 2);
+      expect(goal(t, 'fantasyKingdom'), 'Collect 24★ in Enchanted Forest');
       expect(
-        status(t, 'fantasyKingdom'),
-        'Collect 24★ to unlock · Coming soon',
+        find.byKey(const Key('world_badge_fantasyKingdom')),
+        findsOneWidget,
       );
+      expect(button(t).label, 'Coming soon');
+      expect(button(t).onPressed, isNull);
       expect(t.takeException(), isNull);
     });
 
     testWidgets('goal not reached: the goal, then "Coming soon"', (t) async {
       await pumpHome(t, done(23));
+      expect(button(t).label, 'Wanderwick complete!');
+      expect(goal(t, 'enchantedForest'), 'Collect 1 more★ in Wanderwick');
+      await show(t, 1);
+      expect(button(t).label, 'Collect 1 more★ in Wanderwick');
+      expect(button(t).onPressed, isNull);
       expect(
-        find.bySemanticsLabel('Collect 1 more  stars to unlock'),
+        find.byKey(const Key('world_badge_fantasyKingdom')),
         findsOneWidget,
       );
-      await t.tap(find.byKey(const Key('worlds')));
-      for (var i = 0; i < 20; i++) {
-        await t.pump(const Duration(milliseconds: 50));
-      }
-      expect(status(t, 'enchantedForest'), 'Collect 1 more ★ to unlock');
-      expect(status(t, 'fantasyKingdom'), 'Coming soon');
       expect(t.takeException(), isNull);
     });
 
@@ -271,12 +284,12 @@ void main() {
           },
         ),
       );
-      await t.tap(find.byKey(const Key('worlds')));
-      for (var i = 0; i < 20; i++) {
-        await t.pump(const Duration(milliseconds: 50));
-      }
-      expect(status(t, 'enchantedForest'), '10 / 10 levels completed');
-      expect(status(t, 'fantasyKingdom'), 'Coming soon');
+      // Its next level is in a location without pictures: Home opens on
+      // the last open location instead.
+      expect(button(t).label, 'Enchanted Forest complete!');
+      await show(t, 2);
+      expect(goal(t, 'fantasyKingdom'), 'Unlocked · Coming soon');
+      expect(button(t).label, 'Coming soon');
       expect(t.takeException(), isNull);
     });
   });

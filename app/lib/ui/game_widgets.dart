@@ -262,16 +262,19 @@ class _GameButtonState extends State<GameButton> {
               // Scales down rather than truncating on small phones.
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  style: Sunlit.display(
+                child: () {
+                  final style = Sunlit.display(
                     size: big ? 23 : 18,
                     color: fText,
                     weight: FontWeight.w700,
                     letterSpacing: 0.3,
-                  ),
-                ),
+                  );
+                  // "★" (W6-P4 unlock goals) is drawn as an icon: the
+                  // display font has no star glyph.
+                  return widget.label.contains('★')
+                      ? StarText(widget.label, maxLines: 1, style: style)
+                      : Text(widget.label, maxLines: 1, style: style);
+                }(),
               ),
               if (widget.subtitle != null)
                 Text(
@@ -310,9 +313,12 @@ class _GameButtonState extends State<GameButton> {
         child: Semantics(
           button: true,
           enabled: enabled,
-          label: widget.subtitle == null
-              ? widget.label
-              : '${widget.label}, ${widget.subtitle}',
+          label: () {
+            final label = widget.label.replaceAll('★', ' stars');
+            return widget.subtitle == null
+                ? label
+                : '$label, ${widget.subtitle}';
+          }(),
           excludeSemantics: true,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 70),

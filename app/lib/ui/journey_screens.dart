@@ -17,11 +17,11 @@ import '../progression/world.dart';
 import '../state/puzzle_controller.dart';
 import '../state/puzzle_difficulty.dart';
 import '../state/settings.dart';
-import 'album.dart';
 import 'game_widgets.dart';
 import 'puzzle_screen.dart';
 import 'sunlit_theme.dart';
 import 'world_backdrop.dart';
+import 'world_carousel.dart';
 
 /// Opens [level]: resumes or starts it, then shows the puzzle screen.
 Future<void> openLevel(BuildContext context, WidgetRef ref, LevelId level) {
@@ -136,33 +136,6 @@ class _Page extends StatelessWidget {
   );
 }
 
-/// A thin rounded progress bar.
-class _ProgressBar extends StatelessWidget {
-  const _ProgressBar({required this.value});
-  final double value;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 10,
-    decoration: BoxDecoration(
-      color: const Color(0x33200F50),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    alignment: Alignment.centerLeft,
-    child: FractionallySizedBox(
-      widthFactor: value.clamp(0.0, 1.0),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
-          gradient: const LinearGradient(
-            colors: [Sunlit.leaf, Color(0xFF8FDB6E)],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// Location progress: levels, stars and cards, from saved progress.
 class _WorldStats extends StatelessWidget {
   const _WorldStats({required this.world, required this.progress});
@@ -194,32 +167,143 @@ class _WorldStats extends StatelessWidget {
 
 // ---------------------------------------------------------------- Home ----
 
-/// Home (W5-P3): open the Wanderwick album. The album is the centre of the
-/// screen: ten card slots (collected pictures face up, the rest numbered
-/// card backs, the next level highlighted) and the collection progress.
-/// One gold "Play · Level N" action, the coin pill,
-/// settings, and quiet Locations and Cards buttons.
-class HomeScreen extends ConsumerWidget {
+/// Home (W6-P4): the world carousel. One album page per location in play
+/// order (Wanderwick, Enchanted Forest, then the coming-soon locations);
+/// the next page peeks in, with page dots below. Home opens on the
+/// location holding the player's next level. The selected page drives the
+/// backdrop (a crossfade to that location's; the plain evening backdrop
+/// under reduced motion or without pictures) and the one gold action:
+/// Play / Continue · Level N, "[Location] complete!" (its collection), or
+/// a disabled button with the unlock goal or "Coming soon". Tapping an
+/// open location's album opens its level list (for replays). Below: Cards,
+/// full width. The coin pill and settings sit in the header.
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  late int _page;
+  PageController? _controller;
+  double? _fraction;
+
+  /// The location Home last opened on; Home moves to a new one when the
+  /// player's progress moves on (e.g. back from unlocking the next).
+  late WorldId _start;
+
+  @override
+  void initState() {
+    super.initState();
+    _start = homeStartWorld(ref.read(progressProvider));
+    _page = _start.order;
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  PageController _controllerFor(double fraction) {
+    if (_controller == null || _fraction != fraction) {
+      final old = _controller;
+      _controller = PageController(
+        initialPage: _page,
+        viewportFraction: fraction,
+      );
+      _fraction = fraction;
+      if (old != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+    }
+    return _controller!;
+  }
+
+  bool get _reduceMotion =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  void _show(int index) {
+    final c = _controller;
+    if (c == null || !c.hasClients) return;
+    if (_reduceMotion) {
+      c.jumpToPage(index);
+    } else {
+      c.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _onPageChanged(int index) {
+    setState(() => _page = index);
+    _prepareBackdrops(index);
+  }
+
+  /// Prepares the selected and neighbouring locations' blurred backdrops
+  /// (tiny, cached once), so the crossfade has its picture ready.
+  void _prepareBackdrops(int index) {
+    if (!WorldBackdrop.artworkEnabled || _reduceMotion) return;
+    final resolve = ref.read(artworkSourceResolverProvider);
+    for (final i in [index - 1, index, index + 1]) {
+      if (i < 0 || i >= WorldId.values.length) continue;
+      final s = resolve(backdropLevel(WorldId.values[i]));
+      if (s is RasterAssetSource) WorldBackdrop.prepare(s.assetPath);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final progress = ref.watch(progressProvider);
-    const world = WorldId.first;
-    final next = progress.continueLevel;
-    final worldDone =
-        next == null || next.world != world || isComingSoon(next.world);
+    final start = homeStartWorld(progress);
+    if (start != _start) {
+      _start = start;
+      _page = start.order;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller?.jumpToPage(start.order);
+      });
+    }
+    final world = WorldId.values[_page];
+    final state = worldPageState(world, progress);
+    final next = nextLevelIn(world, progress);
     final hasSaved = next != null && progress.inProgress.containsKey(next);
-    final label = worldDone
-        ? '${world.title} complete!'
-        : '${hasSaved ? 'Continue' : 'Play'} · Level ${next.number}';
-    void play() => worldDone
-        ? Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const WorldCompleteScreen(world: world),
-            ),
-          )
-        : openLevel(context, ref, next);
+
+    void openLevels(WorldId w) =>
+        Navigator.of(context).push(levelSelectRoute(w));
+    void complete(WorldId w) => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => WorldCompleteScreen(world: w)),
+    );
+
+    final (label, subtitle, icon, onPressed) = switch (state) {
+      WorldPageState.playable => (
+        '${hasSaved ? 'Continue' : 'Play'} · Level ${next!.number}',
+        hasSaved ? 'In progress' : null,
+        Icons.play_arrow_rounded,
+        () => openLevel(context, ref, next),
+      ),
+      WorldPageState.complete => (
+        '${world.title} complete!',
+        'See your collection',
+        Icons.emoji_events_rounded,
+        () => complete(world),
+      ),
+      WorldPageState.locked => (
+        worldUnlockGoal(world, progress),
+        null,
+        Icons.lock_rounded,
+        null,
+      ),
+      WorldPageState.comingSoon => (
+        'Coming soon',
+        null,
+        Icons.auto_awesome_rounded,
+        null,
+      ),
+    };
+
     return _Page(
       title: '',
       back: false,
@@ -248,113 +332,103 @@ class HomeScreen extends ConsumerWidget {
           // logo so the album and the Play button fit on one screen.
           final narrow = box.maxWidth < 360 || box.maxHeight < 600;
           final side = box.maxWidth < 360 ? 10.0 : 18.0;
+          // The carousel runs edge to edge (up to 600 wide) so the next
+          // page peeks in; everything else keeps the side margins.
+          final carouselWidth = math.min(box.maxWidth, 600.0);
+          final fraction = carouselViewportFraction(box.maxWidth);
+          final pageWidth = carouselWidth * fraction;
+          final pageHeight =
+              worldAlbumCardHeight(pageWidth, narrow: narrow) + 12;
+          final controller = _controllerFor(fraction);
+          Widget padded(Widget child) => Padding(
+            padding: EdgeInsets.symmetric(horizontal: side),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: child,
+            ),
+          );
           return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(side, 0, side, 18),
+            padding: const EdgeInsets.only(bottom: 18),
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: box.maxHeight - 18),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _GameLogo(size: narrow ? 28 : 40),
-                      SizedBox(height: narrow ? 10 : 16),
-                      GamePanel(
-                        key: const Key('album'),
-                        title: world.title,
-                        titleKey: const Key('album_title'),
-                        titleColor: worldAccent(world),
-                        padding: EdgeInsets.fromLTRB(
-                          narrow ? 8 : 12,
-                          8,
-                          narrow ? 8 : 12,
-                          narrow ? 10 : 14,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (worldTagline(world) case final t?)
-                              Text(
-                                t,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                style: TextStyle(
-                                  color: Sunlit.ink,
-                                  fontSize: narrow ? 12 : 13.5,
-                                  fontStyle: FontStyle.italic,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            SizedBox(height: narrow ? 8 : 12),
-                            AlbumPage(
-                              world: world,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  padded(_GameLogo(size: narrow ? 28 : 40)),
+                  SizedBox(height: narrow ? 6 : 12),
+                  SizedBox(
+                    key: const Key('album'),
+                    width: carouselWidth,
+                    height: pageHeight,
+                    child: PageView.builder(
+                      key: const Key('world_carousel'),
+                      controller: controller,
+                      itemCount: WorldId.values.length,
+                      onPageChanged: _onPageChanged,
+                      // Only the visible pages (the selected one and the
+                      // peeking neighbours) are built, so only their
+                      // thumbnails (256 px) are decoded.
+                      itemBuilder: (context, i) {
+                        final w = WorldId.values[i];
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            carouselPageGap,
+                            0,
+                            carouselPageGap,
+                            12,
+                          ),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: WorldAlbumCard(
+                              world: w,
                               progress: progress,
-                              next: worldDone ? null : next,
+                              narrow: narrow,
+                              onOpenLevels: () =>
+                                  i == _page ? openLevels(w) : _show(i),
+                              onPlayNext: () {
+                                final n = nextLevelIn(w, progress);
+                                if (n != null) openLevel(context, ref, n);
+                              },
                               onOpenCard: (card) =>
                                   showCardDetail(context, card),
-                              onPlayNext: worldDone ? null : play,
                             ),
-                            SizedBox(height: narrow ? 10 : 14),
-                            AlbumProgress(world: world, progress: progress),
-                          ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  PageDots(
+                    count: WorldId.values.length,
+                    selected: _page,
+                    onSelect: _show,
+                    reduceMotion: _reduceMotion,
+                  ),
+                  SizedBox(height: narrow ? 8 : 12),
+                  padded(
+                    GameButton(
+                      key: const Key('continue'),
+                      label: label,
+                      // No difficulty on the button (W5-P3 fix).
+                      subtitle: subtitle,
+                      icon: icon,
+                      onPressed: onPressed,
+                    ),
+                  ),
+                  SizedBox(height: narrow ? 10 : 14),
+                  padded(
+                    GameButton(
+                      key: const Key('collection'),
+                      label: 'Cards',
+                      icon: Icons.style_rounded,
+                      style: GameButtonStyle.quiet,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CollectionScreen(),
                         ),
                       ),
-                      SizedBox(height: narrow ? 14 : 20),
-                      GameButton(
-                        key: const Key('continue'),
-                        label: label,
-                        // No difficulty on the button (W5-P3 fix).
-                        subtitle: worldDone
-                            ? 'See your collection'
-                            : hasSaved
-                            ? 'In progress'
-                            : null,
-                        icon: worldDone
-                            ? Icons.emoji_events_rounded
-                            : Icons.play_arrow_rounded,
-                        onPressed: play,
-                      ),
-                      SizedBox(height: narrow ? 10 : 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: GameButton(
-                              key: const Key('worlds'),
-                              label: 'Locations',
-                              icon: Icons.map_rounded,
-                              style: GameButtonStyle.quiet,
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const WorldSelectScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: GameButton(
-                              key: const Key('collection'),
-                              label: 'Cards',
-                              icon: Icons.style_rounded,
-                              style: GameButtonStyle.quiet,
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const CollectionScreen(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (nextWorldOf(world) case final upcoming?) ...[
-                        SizedBox(height: narrow ? 10 : 14),
-                        NextWorldTeaser(world: upcoming, progress: progress),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           );
@@ -425,9 +499,6 @@ WorldId? nextWorldOf(WorldId world) => world.order + 1 < WorldId.values.length
     ? WorldId.values[world.order + 1]
     : null;
 
-bool _previousOpen(WorldId world, ProgressData p) =>
-    world.order == 0 || p.isWorldUnlocked(WorldId.values[world.order - 1]);
-
 /// What [world] still needs to open (W5-P4), with "★" for stars; null
 /// once it is open. Both are needed: the previous location's level 10 and
 /// [starsToUnlock] stars there.
@@ -439,266 +510,6 @@ String? worldGoalMessage(WorldId world, ProgressData p) {
   if (short == 0) return 'Complete Level $levelsPerWorld to unlock';
   if (levelTenDone) return 'Collect $short more ★ to unlock';
   return 'Collect ${starsToUnlock(world)}★ to unlock';
-}
-
-/// Home's teaser for the next location (W5-P4): its name, what it still
-/// needs ("Collect 24★ to unlock") and the stars collected towards it; once
-/// open, that it is unlocked (or coming soon).
-class NextWorldTeaser extends StatelessWidget {
-  const NextWorldTeaser({
-    super.key,
-    required this.world,
-    required this.progress,
-  });
-
-  final WorldId world;
-  final ProgressData progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final before = WorldId.values[world.order - 1];
-    final goalStars = starsToUnlock(world);
-    final stars = math.min(progress.starsIn(before), goalStars);
-    final goal = worldGoalMessage(world, progress);
-    final open = goal == null;
-    final soon = isComingSoon(world);
-    return GamePanel(
-      key: const Key('next_world_teaser'),
-      rim: open ? Sunlit.leaf : Sunlit.frameEdge,
-      fill: Sunlit.parchment,
-      radius: 18,
-      padding: const EdgeInsets.fromLTRB(10, 8, 12, 9),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: open ? Sunlit.leaf : Sunlit.frame,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              open ? Icons.lock_open_rounded : Icons.lock_rounded,
-              color: Colors.white,
-              size: 18,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Next: ${world.title}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Sunlit.display(
-                    size: 14,
-                    color: Sunlit.ink,
-                    weight: FontWeight.w600,
-                  ),
-                ),
-                StarText(
-                  goal ?? (soon ? 'Unlocked · Coming soon' : 'Unlocked!'),
-                  key: const Key('teaser_goal'),
-                  maxLines: 1,
-                  style: const TextStyle(
-                    color: Sunlit.ink,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (!open) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ExcludeSemantics(
-                          child: _ProgressBar(value: stars / goalStars),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      StarText(
-                        '★$stars/$goalStars',
-                        key: const Key('teaser_stars'),
-                        style: Sunlit.display(
-                          size: 13,
-                          color: const Color(0xFF8A5300),
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ----------------------------------------------------------- Locations ----
-
-/// The five locations: Wanderwick with its progress; the others are
-/// "Coming soon" until their pictures exist.
-class WorldSelectScreen extends ConsumerWidget {
-  const WorldSelectScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final progress = ref.watch(progressProvider);
-    return _Page(
-      title: 'Locations',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-        children: [
-          for (final world in WorldId.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _WorldTile(world: world, progress: progress),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WorldTile extends StatelessWidget {
-  const _WorldTile({required this.world, required this.progress});
-
-  final WorldId world;
-  final ProgressData progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final soon = isComingSoon(world);
-    final unlocked = !soon && progress.isWorldUnlocked(world);
-    // The star goal (W5-P4) for the location right after an open one;
-    // further locations wait for that one.
-    final goal = unlocked || !_previousOpen(world, progress)
-        ? null
-        : worldGoalMessage(world, progress);
-    final status = unlocked
-        ? '${progress.completedIn(world)} / $levelsPerWorld levels completed'
-        : goal != null
-        ? (soon ? '$goal · Coming soon' : goal)
-        : soon
-        ? 'Coming soon'
-        : 'Complete the previous location to unlock';
-    final text = StarText(
-      status,
-      key: Key('world_status_${world.key}'),
-      style: const TextStyle(
-        color: Sunlit.ink,
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-      ),
-    );
-    if (!unlocked) {
-      return Opacity(
-        opacity: 0.85,
-        child: GamePanel(
-          key: Key('world_${world.key}'),
-          rim: Sunlit.frameEdge,
-          fill: Sunlit.parchment,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: const BoxDecoration(
-                  color: Sunlit.frame,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  soon ? Icons.auto_awesome_rounded : Icons.lock_rounded,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${world.order + 1}. ${world.title}',
-                      style: const TextStyle(
-                        color: Sunlit.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    text,
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return GestureDetector(
-      key: Key('world_${world.key}'),
-      onTap: () => Navigator.of(context).push(levelSelectRoute(world)),
-      child: GamePanel(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: SizedBox(
-                height: 130,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    LevelArtwork(level: worldBanner(world), decodeWidth: 900),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0x00000000), Color(0x99200F50)],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 12,
-                      bottom: 8,
-                      right: 12,
-                      child: BackdropTitle(
-                        '${world.order + 1}. ${world.title}',
-                        size: 22,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  text,
-                  const SizedBox(height: 8),
-                  _ProgressBar(
-                    value: progress.completedIn(world) / levelsPerWorld,
-                  ),
-                  const SizedBox(height: 8),
-                  _WorldStats(world: world, progress: progress),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // -------------------------------------------------------------- Levels ----

@@ -181,8 +181,8 @@ const meadowIslesWorld = WorldDefinition.comingSoon(
 );
 ```
 
-Coming-soon worlds must come after every world with content. Home's teaser
-and Locations show "Coming soon" for them, including once the previous
+Coming-soon worlds must come after every world with content. Their page in
+Home's world carousel (W6-P4) shows "Coming soon", including once the previous
 world's unlock goal is reached.
 
 Last, bundle the pictures. Add the folder under `flutter: assets:` in
@@ -245,9 +245,10 @@ The same check is the first test in
    and replacing its entries, and check in review that **no
    `sunnyMeadows` entry changed**.
 4. Build the APK and test on a device:
-   - play the new world's levels from Locations;
+   - swipe to the new world on Home and play its levels (tap its album
+     for the level list);
    - check the album, the card names and the pictures;
-   - check the next-world teaser;
+   - check its carousel page while locked (goal) and once open;
    - check that an existing save still opens where it left off.
 5. Commit the WebPs, provenance records, manifest lines, the definition
    and the `pubspec.yaml` line together. Never commit the masters.

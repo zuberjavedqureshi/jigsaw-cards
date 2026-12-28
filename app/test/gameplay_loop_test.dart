@@ -250,29 +250,24 @@ void main() {
       }
     }
 
-    testWidgets('home → locations → levels: locked and available states', (
-      t,
-    ) async {
+    testWidgets('home → album card → levels: locked and available states '
+        '(W6-P4: the carousel replaces Locations)', (t) async {
       await pumpApp(t);
       expect(find.byKey(const Key('home_title')), findsOneWidget);
-      await t.tap(find.byKey(const Key('worlds')));
-      await settle(t);
+      expect(find.byKey(const Key('worlds')), findsNothing);
+      // The peeking next location shows its badge and star goal (W5-P4).
       expect(
-        find.textContaining('Coming soon', findRichText: true),
-        findsNWidgets(3),
-        reason:
-            'locations without pictures are "Coming soon" (W5-P2); '
-            'Enchanted Forest has its pictures since W6-P3',
-      );
-      // The next location also shows its star goal (W5-P4).
-      expect(
-        find.textContaining(
-          RegExp(r'^Collect 24\W+ to unlock$'),
-          findRichText: true,
-        ),
+        find.byKey(const Key('world_badge_enchantedForest')),
         findsOneWidget,
       );
-      await t.tap(find.byKey(const Key('world_sunnyMeadows')));
+      expect(
+        find.textContaining(
+          RegExp(r'^Collect 24\W+ in Wanderwick$'),
+          findRichText: true,
+        ),
+        findsWidgets,
+      );
+      await t.tap(find.byKey(const Key('album_title_sunnyMeadows')));
       await settle(t);
       expect(
         find.text('Normal 4×4 · Play'),

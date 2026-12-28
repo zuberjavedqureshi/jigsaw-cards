@@ -11,6 +11,7 @@ import 'package:jigsaw_cards/progression/progress.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/ui/album.dart';
 import 'package:jigsaw_cards/ui/game_widgets.dart';
+import 'package:jigsaw_cards/ui/journey_screens.dart';
 import 'package:jigsaw_cards/ui/sunlit_theme.dart';
 import 'package:jigsaw_cards/ui/world_backdrop.dart';
 import 'package:material_ui/material_ui.dart';
@@ -389,7 +390,7 @@ void main() {
         for (var n = 1; n <= 10; n++) {
           expect(find.byKey(Key('album_slot_${w(n).key}')), findsOneWidget);
         }
-        for (final k in ['continue', 'worlds', 'collection', 'settings']) {
+        for (final k in ['continue', 'collection', 'settings']) {
           final r = t.getRect(find.byKey(Key(k)));
           expect(r.bottom, lessThanOrEqualTo(size.height), reason: k);
           expect(r.right, lessThanOrEqualTo(size.width), reason: k);
@@ -430,7 +431,7 @@ void main() {
     });
 
     testWidgets('one gold primary action: "Play · Level N" (no difficulty '
-        'since W5-P3); Locations and Cards are quiet', (t) async {
+        'since W5-P3); Cards is quiet (W6-P4: no Locations)', (t) async {
       await pumpHome(t, collected(3));
       final buttons = t.widgetList<GameButton>(find.byType(GameButton));
       expect(
@@ -440,14 +441,13 @@ void main() {
       final play = t.widget<GameButton>(find.byKey(const Key('continue')));
       expect(play.label, 'Play · Level 4');
       expect(play.subtitle, isNull);
-      for (final k in ['worlds', 'collection']) {
-        expect(
-          t.widget<GameButton>(find.byKey(Key(k))).style,
-          GameButtonStyle.quiet,
-        );
-      }
+      expect(
+        t.widget<GameButton>(find.byKey(const Key('collection'))).style,
+        GameButtonStyle.quiet,
+      );
+      expect(find.byKey(const Key('worlds')), findsNothing);
       expect(find.byKey(const Key('coin_balance')), findsOneWidget);
-      expect(find.byKey(const Key('album_title')), findsOneWidget);
+      expect(find.byKey(const Key('album_title_sunnyMeadows')), findsOneWidget);
       expect(find.text('Wanderwick'), findsOneWidget);
     });
 
@@ -498,11 +498,14 @@ void main() {
     });
 
     testWidgets('tapping a collected card opens the card viewer; a locked '
-        'card does nothing', (t) async {
+        'card opens the level list (W6-P4: the album card)', (t) async {
       await pumpHome(t, collected(3));
       await t.tap(find.byKey(Key('album_slot_${w(7).key}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('card_detail')), findsNothing);
+      expect(find.byType(LevelSelectScreen), findsOneWidget);
+      await t.tap(find.byKey(const Key('back')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(Key('album_slot_${w(2).key}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('card_detail')), findsOneWidget);

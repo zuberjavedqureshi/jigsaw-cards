@@ -11,6 +11,7 @@ import 'package:jigsaw_cards/progression/scoring.dart';
 import 'package:jigsaw_cards/progression/world.dart';
 import 'package:jigsaw_cards/state/puzzle_controller.dart';
 import 'package:jigsaw_cards/state/puzzle_difficulty.dart';
+import 'package:jigsaw_cards/ui/game_widgets.dart';
 import 'package:jigsaw_cards/ui/journey_screens.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -421,10 +422,16 @@ void main() {
     return c;
   }
 
+  String goal(WidgetTester t) => t
+      .widget<StarText>(find.byKey(const Key('world_goal_enchantedForest')))
+      .text;
+
   group('home and lists', () {
     for (final size in sizes) {
       testWidgets('home at ${size.width.toInt()}: world stars, card stars, '
-          '3★ sheen and the next-location teaser', (t) async {
+          '3★ sheen and the next location\'s goal (W6-P4: its page)', (
+        t,
+      ) async {
         await pumpHome(t, meadows([3, 2, 1, 0]), size);
         expect(t.takeException(), isNull);
         expect(
@@ -437,12 +444,9 @@ void main() {
         // Each collected card shows its best stars; one has the sheen.
         expect(find.byKey(const Key('album_card_stars')), findsNWidgets(4));
         expect(find.byKey(const Key('album_sheen')), findsOneWidget);
-        expect(find.byKey(const Key('next_world_teaser')), findsOneWidget);
-        expect(
-          find.bySemanticsLabel('Collect 24 stars to unlock'),
-          findsOneWidget,
-        );
-        expect(find.bySemanticsLabel(' stars6/24'), findsOneWidget);
+        expect(find.byKey(const Key('next_world_teaser')), findsNothing);
+        expect(goal(t), 'Collect 24★ in Wanderwick');
+        expect(find.text('6/24'), findsOneWidget);
         // The Play button stays on screen.
         final play = t.getRect(find.byKey(const Key('continue')));
         expect(play.bottom, lessThanOrEqualTo(size.height));
@@ -450,39 +454,34 @@ void main() {
       });
     }
 
-    testWidgets('teaser counts the stars still needed after level 10', (
+    testWidgets('the goal counts the stars still needed after level 10', (
       t,
     ) async {
       await pumpHome(t, meadows([3, 3, 3, 2, 2, 2, 1, 1, 1, 2]), sizes[1]);
-      expect(
-        find.bySemanticsLabel('Collect 4 more  stars to unlock'),
-        findsOneWidget,
-      );
+      expect(goal(t), 'Collect 4 more★ in Wanderwick');
     });
 
-    testWidgets('teaser says unlocked once the goal is met', (t) async {
+    testWidgets('once the goal is met, Home opens on Enchanted Forest, '
+        'ready to play', (t) async {
       await pumpHome(t, meadows(List.filled(10, 3)), sizes[1]);
       // Enchanted Forest has its pictures since W6-P3.
-      expect(find.bySemanticsLabel('Unlocked!'), findsOneWidget);
+      expect(
+        find.byKey(const Key('world_badge_enchantedForest')),
+        findsNothing,
+      );
+      expect(
+        t.widget<GameButton>(find.byKey(const Key('continue'))).label,
+        'Play · Level 1',
+      );
+      expect(find.byKey(const Key('backdrop_enchantedForest')), findsOneWidget);
     });
 
-    testWidgets('level list and Locations show stars per level and world', (
-      t,
-    ) async {
+    testWidgets('the album card and the level list show stars per level and '
+        'world', (t) async {
       await pumpHome(t, meadows([3, 2, 1, 0]), sizes[1]);
-      await t.tap(find.byKey(const Key('worlds')));
-      for (var i = 0; i < 20; i++) {
-        await t.pump(const Duration(milliseconds: 50));
-      }
       expect(find.text('6/30'), findsWidgets);
-      expect(
-        find.textContaining(
-          RegExp(r'^Collect 24\W+ to unlock$'),
-          findRichText: true,
-        ),
-        findsOneWidget,
-      );
-      await t.tap(find.byKey(const Key('world_sunnyMeadows')));
+      expect(goal(t), 'Collect 24★ in Wanderwick');
+      await t.tap(find.byKey(const Key('album_title_sunnyMeadows')));
       for (var i = 0; i < 20; i++) {
         await t.pump(const Duration(milliseconds: 50));
       }
