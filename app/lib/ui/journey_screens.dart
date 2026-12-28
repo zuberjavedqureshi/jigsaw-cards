@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../artwork/artwork_source.dart';
 import '../artwork/puzzle_artwork.dart';
 import '../artwork/temporary_artwork.dart';
+import '../feedback/feedback.dart';
+import '../feedback/sounds.dart';
 import '../progression/cards.dart';
 import '../progression/level.dart';
 import '../progression/level_catalogue.dart';
@@ -1434,6 +1436,12 @@ class SettingsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
     final n = ref.read(settingsProvider.notifier);
+    // W5-P7: the game's own quiet tap instead of the system click, after
+    // the change (so switching sound off is silent and on is heard).
+    ValueChanged<bool> tapped(ValueChanged<bool> set) => (v) {
+      set(v);
+      ref.read(feedbackProvider).sound(GameSound.button);
+    };
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -1463,7 +1471,8 @@ class SettingsSheet extends ConsumerWidget {
                 title: const Text('Sound'),
                 subtitle: const Text('Clicks, chimes and rewards'),
                 value: s.sound,
-                onChanged: n.setSound,
+                enableFeedback: false,
+                onChanged: tapped(n.setSound),
               ),
               SwitchListTile(
                 key: const Key('setting_vibration'),
@@ -1474,7 +1483,8 @@ class SettingsSheet extends ConsumerWidget {
                 title: const Text('Vibration'),
                 subtitle: const Text('Gentle taps when tiles fit'),
                 value: s.vibration,
-                onChanged: n.setVibration,
+                enableFeedback: false,
+                onChanged: tapped(n.setVibration),
               ),
               SwitchListTile(
                 key: const Key('setting_quick_follow_up'),
@@ -1487,7 +1497,8 @@ class SettingsSheet extends ConsumerWidget {
                   'Grab the next tile while the last swap is still settling',
                 ),
                 value: s.quickFollowUp,
-                onChanged: n.setQuickFollowUp,
+                enableFeedback: false,
+                onChanged: tapped(n.setQuickFollowUp),
               ),
             ],
           ),

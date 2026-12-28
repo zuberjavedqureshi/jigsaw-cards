@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../artwork/artwork_source.dart';
 import '../artwork/puzzle_artwork.dart';
+import '../feedback/feedback.dart';
 import '../progression/level.dart';
 import '../state/puzzle_controller.dart';
 import 'sunlit_theme.dart';
@@ -182,6 +183,7 @@ class GameButton extends StatefulWidget {
     this.style = GameButtonStyle.primary,
     this.subtitle,
     this.expand = true,
+    this.tapSound = true,
   });
 
   final String label;
@@ -191,6 +193,10 @@ class GameButton extends StatefulWidget {
   final GameButtonStyle style;
   final bool expand;
 
+  /// Plays the quiet button tap when pressed (W5-P7). Off for a button
+  /// whose action makes its own sound (Resume).
+  final bool tapSound;
+
   @override
   State<GameButton> createState() => _GameButtonState();
 }
@@ -198,6 +204,11 @@ class GameButton extends StatefulWidget {
 class _GameButtonState extends State<GameButton> {
   bool _down = false;
   bool _focused = false;
+
+  void _press() {
+    if (widget.tapSound) playButtonSound(context);
+    widget.onPressed?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -285,7 +296,7 @@ class _GameButtonState extends State<GameButton> {
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            widget.onPressed?.call();
+            if (enabled) _press();
             return null;
           },
         ),
@@ -295,7 +306,7 @@ class _GameButtonState extends State<GameButton> {
         onTapDown: enabled ? (_) => setState(() => _down = true) : null,
         onTapCancel: enabled ? () => setState(() => _down = false) : null,
         onTapUp: enabled ? (_) => setState(() => _down = false) : null,
-        onTap: widget.onPressed,
+        onTap: enabled ? _press : null,
         child: Semantics(
           button: true,
           enabled: enabled,
@@ -532,11 +543,16 @@ class RoundIconButton extends StatefulWidget {
     required this.tooltip,
     required this.onTap,
     this.size = 46,
+    this.tapSound = true,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
+
+  /// Plays the quiet button tap when pressed (W5-P7). Off for the pause
+  /// button, whose action makes its own sound.
+  final bool tapSound;
 
   /// Visible diameter.
   final double size;
@@ -548,6 +564,11 @@ class RoundIconButton extends StatefulWidget {
 class _RoundIconButtonState extends State<RoundIconButton> {
   bool _down = false;
   bool _focused = false;
+
+  void _press() {
+    if (widget.tapSound) playButtonSound(context);
+    widget.onTap?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -584,13 +605,16 @@ class _RoundIconButtonState extends State<RoundIconButton> {
     );
     return Tooltip(
       message: widget.tooltip,
+      // Buttons never vibrate (W5-P7): no long-press haptic, which also
+      // ignored the Vibration setting.
+      enableFeedback: false,
       child: FocusableActionDetector(
         enabled: enabled,
         onShowFocusHighlight: (v) => setState(() => _focused = v),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
-              widget.onTap?.call();
+              if (enabled) _press();
               return null;
             },
           ),
@@ -602,7 +626,7 @@ class _RoundIconButtonState extends State<RoundIconButton> {
           onTapDown: enabled ? (_) => setState(() => _down = true) : null,
           onTapCancel: enabled ? () => setState(() => _down = false) : null,
           onTapUp: enabled ? (_) => setState(() => _down = false) : null,
-          onTap: widget.onTap,
+          onTap: enabled ? _press : null,
           child: Semantics(
             button: true,
             enabled: enabled,

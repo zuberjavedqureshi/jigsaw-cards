@@ -7,6 +7,7 @@ import 'package:puzzle_domain/puzzle_domain.dart' show GridCell;
 import '../artwork/artwork_source.dart';
 import '../artwork/puzzle_artwork.dart';
 import '../artwork/raster_artwork.dart';
+import '../feedback/feedback.dart';
 import '../feedback/haptics.dart';
 import '../feedback/sounds.dart';
 import '../game/intro/intro_timeline.dart';
@@ -34,6 +35,19 @@ final hardIntroRoundProvider = NotifierProvider<HardIntroRound, int?>(
   HardIntroRound.new,
 );
 
+/// The attempt (its [PuzzleState.round]) that was resumed from a save
+/// (W5-P7: its deal makes no sound), or null. Set by [playLevel] only.
+final resumedRoundProvider = NotifierProvider<ResumedRound, int?>(
+  ResumedRound.new,
+);
+
+class ResumedRound extends Notifier<int?> {
+  @override
+  int? build() => null;
+
+  void set(int? round) => state = round;
+}
+
 class HardIntroRound extends Notifier<int?> {
   @override
   int? build() => null;
@@ -51,6 +65,7 @@ void playLevel(WidgetRef ref, LevelId level) {
   ref
       .read(hardIntroRoundProvider.notifier)
       .set(!resumed && s.difficulty == PuzzleDifficulty.hard ? s.round : null);
+  ref.read(resumedRoundProvider.notifier).set(resumed ? s.round : null);
 }
 
 class PuzzleScreen extends ConsumerStatefulWidget {
@@ -100,7 +115,7 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
     if (_game == null ||
         _gameRound != s.round ||
         !identical(_gameArtwork, artwork)) {
-      _gameRound = s.round;
+      final round = _gameRound = s.round;
       _gameArtwork = artwork;
       _transitioning = false;
       final settings = ref.read(settingsProvider);
@@ -124,8 +139,13 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
             _startClock();
           },
           onFeedback: (f) {
-            playGameHaptic(ref, f);
-            playGameSound(ref, soundFor(f));
+            if (!_canFeel) return;
+            // The deal of a resumed puzzle is silent (W5-P7).
+            if (f == GameFeedback.deal &&
+                ref.read(resumedRoundProvider) == round) {
+              return;
+            }
+            ref.read(feedbackProvider).board(f);
           },
         ),
       );
@@ -133,6 +153,25 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
       if (_hardIntroFor(s.round)) _game!.pauseEngine();
     }
     return _game!;
+  }
+
+  // ---- Feedback (W5-P7) ----------------------------------------------------
+
+  /// Game moments give feedback only while the screen is up and not
+  /// paused (the [FeedbackGate] adds settings, background and rate limit).
+  bool get _canFeel => mounted && !_paused;
+
+  void _feel({GameSound? sound, HapticKind? haptic}) {
+    if (_canFeel) ref.read(feedbackProvider).play(sound: sound, haptic: haptic);
+  }
+
+  /// A milestone face has landed on the bar (or was collected at once):
+  /// its chime, no haptic.
+  void _milestoneLanded() => _feel(sound: GameSound.milestoneFace);
+
+  /// The pause panel opens: a quiet page turn, no haptic.
+  void _pauseSound() {
+    if (mounted) ref.read(feedbackProvider).sound(GameSound.pausePageTurn);
   }
 
   // ---- Hard level intro (W5-P3) -------------------------------------------
@@ -238,6 +277,7 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
     _game?.pauseEngine();
     _controller.stopClock();
     setState(() => _paused = true);
+    _pauseSound();
   }
 
   /// Closes the panel and resumes the same board, move count and clock.
@@ -283,18 +323,25 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
     if (MediaQuery.disableAnimationsOf(context) ||
         layer == null ||
         from == null) {
-      return; // collected at once
+      _milestoneLanded(); // collected at once
+      return;
     }
     for (final i in fresh) {
       final slot = _slotKeys[i].currentContext?.findRenderObject();
-      if (slot is! RenderBox || !slot.hasSize) continue;
+      if (slot is! RenderBox || !slot.hasSize) {
+        _milestoneLanded(); // collected at once
+        continue;
+      }
       setState(() => _flying.add(i));
       layer.launch(
         i,
         from,
         slot.localToGlobal(slot.size.center(Offset.zero)),
         () {
-          if (mounted) setState(() => _flying.remove(i));
+          if (!mounted) return;
+          setState(() => _flying.remove(i));
+          // W5-P7: on arrival, not launch.
+          _milestoneLanded();
         },
       );
     }
@@ -454,6 +501,10 @@ class _PuzzleScreenState extends ConsumerState<PuzzleScreen>
                 key: ValueKey('hard_intro_${s.round}'),
                 onReveal: _hardIntroReveal,
                 onDone: _hardIntroDone,
+                onTitle: () => _feel(
+                  sound: GameSound.hardIntro,
+                  haptic: HapticKind.medium,
+                ),
               ),
             ),
           if (_paused)

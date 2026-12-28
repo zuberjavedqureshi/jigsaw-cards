@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback/feedback.dart';
 import '../progression/level.dart';
 import '../state/puzzle_controller.dart';
 import '../state/settings.dart';
@@ -83,6 +84,8 @@ class PuzzleHeader extends StatelessWidget {
               icon: Icons.pause_rounded,
               tooltip: 'Pause',
               size: 42,
+              // The screen plays the pause page turn itself (W5-P7).
+              tapSound: false,
               onTap: onPause,
             ),
             const SizedBox(width: 10),
@@ -647,15 +650,22 @@ class _Toggle extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
 
+  /// Changes the setting, then plays the quiet tap (W5-P7): switching
+  /// sound off is silent, switching it on is heard.
+  void _toggle(BuildContext context) {
+    onChanged(!value);
+    playButtonSound(context);
+  }
+
   @override
   Widget build(BuildContext context) => Semantics(
     toggled: value,
     label: label,
     excludeSemantics: true,
-    onTap: () => onChanged(!value),
+    onTap: () => _toggle(context),
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => onChanged(!value),
+      onTap: () => _toggle(context),
       child: Container(
         constraints: const BoxConstraints(minHeight: 52),
         padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
@@ -854,6 +864,7 @@ class HardLevelIntro extends StatefulWidget {
     super.key,
     required this.onReveal,
     required this.onDone,
+    this.onTitle,
   });
 
   static const duration = Duration(milliseconds: 1500);
@@ -867,6 +878,13 @@ class HardLevelIntro extends StatefulWidget {
   final VoidCallback onReveal;
   final VoidCallback onDone;
 
+  /// The "Hard level" title starts to pop in (W5-P7: its feedback moment).
+  /// Called at most once; not if the intro was skipped before it.
+  final VoidCallback? onTitle;
+
+  /// When the title starts to pop (fraction of [duration]).
+  static const titleAt = _popStart;
+
   @override
   State<HardLevelIntro> createState() => HardLevelIntroState();
 }
@@ -879,12 +897,17 @@ class HardLevelIntroState extends State<HardLevelIntro>
   );
   bool _revealed = false;
   bool _done = false;
+  bool _titled = false;
 
   @override
   void initState() {
     super.initState();
     _c
       ..addListener(() {
+        if (!_titled && !_done && _c.value >= HardLevelIntro.titleAt) {
+          _titled = true;
+          widget.onTitle?.call();
+        }
         if (_c.value >= HardLevelIntro.revealAt) _reveal();
       })
       ..addStatusListener((st) {

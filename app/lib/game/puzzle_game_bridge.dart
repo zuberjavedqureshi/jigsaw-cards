@@ -3,10 +3,14 @@ import 'package:puzzle_domain/puzzle_domain.dart';
 /// Manual Flame ↔ application bridge (ADR-0001). The game depends only on
 /// this contract and the pure-Dart domain, never on Riverpod.
 
-/// Tactile moments of play (W5-P1), weakest first. The game reports at most
-/// one per pick-up and one per settled move (the strongest that applies);
-/// the application decides how, and whether, to play them.
+/// Tactile moments of play (W5-P1). The game reports the deal once (W5-P7),
+/// then at most one per pick-up and one per settled move (the strongest
+/// that applies); the application decides how, and whether, to play them.
 enum GameFeedback {
+  /// The cards start to spread onto the board (the introduction's deal,
+  /// W5-P7). Reported once per game, on its first animated frame.
+  deal,
+
   /// A tile or group was picked up (a drag started).
   pickup,
 

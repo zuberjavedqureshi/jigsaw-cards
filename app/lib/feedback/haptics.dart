@@ -1,54 +1,41 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../game/puzzle_game_bridge.dart';
-import '../state/settings.dart';
+import 'feedback.dart';
 
-/// Haptic strength for one game moment (W5-P2: correct-only feedback).
-enum HapticKind { light, medium, strong, celebration }
+/// Haptics (W5-P7): subtle and rare. Light for a snap, a group join and
+/// each earned star; medium for the Hard level intro only. Nothing else
+/// vibrates.
+enum HapticKind { light, medium }
 
-/// Which haptic a game moment earns. Picking up a tile and ordinary
-/// (incorrect) swaps earn none: vibration rewards real progress only.
+/// Which haptic a board moment earns: only real progress (a tile landing
+/// in its cell, tiles joining, the completing move). Dealing, picking up
+/// and plain swaps never vibrate.
 HapticKind? hapticFor(GameFeedback feedback) => switch (feedback) {
+  GameFeedback.deal => null,
   GameFeedback.pickup => null,
   GameFeedback.drop => null,
   GameFeedback.correct => HapticKind.light,
-  GameFeedback.connection => HapticKind.medium,
-  GameFeedback.bigConnection => HapticKind.strong,
-  GameFeedback.complete => HapticKind.celebration,
+  GameFeedback.connection => HapticKind.light,
+  GameFeedback.bigConnection => HapticKind.light,
+  GameFeedback.complete => HapticKind.light,
 };
 
 /// Plays one platform haptic. Injectable so tests can record calls.
 typedef HapticPlayer = Future<void> Function(HapticKind kind);
 
 /// Flutter's built-in haptics; no extra dependency.
-Future<void> playPlatformHaptic(HapticKind kind) async {
-  switch (kind) {
-    case HapticKind.light:
-      await HapticFeedback.lightImpact();
-    case HapticKind.medium:
-      await HapticFeedback.mediumImpact();
-    case HapticKind.strong:
-      await HapticFeedback.heavyImpact();
-    case HapticKind.celebration:
-      // Two beats: a strong tap, then a softer echo.
-      await HapticFeedback.heavyImpact();
-      await Future<void>.delayed(const Duration(milliseconds: 140));
-      await HapticFeedback.mediumImpact();
-  }
-}
+Future<void> playPlatformHaptic(HapticKind kind) => switch (kind) {
+  HapticKind.light => HapticFeedback.lightImpact(),
+  HapticKind.medium => HapticFeedback.mediumImpact(),
+};
 
 final hapticPlayerProvider = Provider<HapticPlayer>(
   (ref) => playPlatformHaptic,
 );
 
-/// Plays the haptic [feedback] earns, unless the player turned vibration
-/// off. Every game-generated haptic goes through here.
-void playGameHaptic(WidgetRef ref, GameFeedback feedback) {
-  if (!ref.read(settingsProvider).vibration) return;
-  final kind = hapticFor(feedback);
-  if (kind == null) return;
-  unawaited(ref.read(hapticPlayerProvider)(kind));
-}
+/// Plays the haptic [feedback] earns through the [FeedbackGate] (which
+/// honours the Vibration setting and the rate limit).
+void playGameHaptic(WidgetRef ref, GameFeedback feedback) =>
+    ref.read(feedbackProvider).haptic(hapticFor(feedback));

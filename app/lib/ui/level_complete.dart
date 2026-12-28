@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../artwork/puzzle_artwork.dart';
+import '../feedback/feedback.dart';
+import '../feedback/haptics.dart';
 import '../feedback/sounds.dart';
 import '../progression/cards.dart';
 import '../progression/level.dart';
@@ -105,6 +107,10 @@ class _LevelCompleteScreenState extends ConsumerState<LevelCompleteScreen>
   void initState() {
     super.initState();
     _a.forward();
+    // W5-P7: the level complete flourish as the screen opens.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _once('open', GameSound.levelComplete),
+    );
   }
 
   @override
@@ -113,17 +119,29 @@ class _LevelCompleteScreenState extends ConsumerState<LevelCompleteScreen>
     super.dispose();
   }
 
+  /// "New best!" is half faded in (its sound moment).
+  static const _bestAt = _statsFrom - 0.02;
+
+  /// Reward feedback, each once, as its animation starts (W5-P7): a pop
+  /// and a light haptic per earned star (never for an unearned one), and
+  /// the coin sound once, when "New best!" or the coins appear (whichever
+  /// comes first). A tap that skips to the end cues them together; the rate
+  /// limits then give one star sound and one haptic.
   void _cue() {
     for (var i = 0; i < _stars; i++) {
       if (_a.value >= LevelCompleteScreen.starAt[i]) {
-        _once('star$i', GameSound.star);
+        _once('star$i', GameSound.starPop, HapticKind.light);
       }
     }
-    if (_coins > 0 && _a.value >= _coinsFrom) _once('coin', GameSound.coin);
+    if ((_newBest && _a.value >= _bestAt) ||
+        (_coins > 0 && _a.value >= _coinsFrom)) {
+      _once('coins', GameSound.coins);
+    }
   }
 
-  void _once(String id, GameSound sound) {
-    if (_played.add(id)) playGameSound(ref, sound);
+  void _once(String id, GameSound sound, [HapticKind? haptic]) {
+    if (!mounted || !_played.add(id)) return;
+    ref.read(feedbackProvider).play(sound: sound, haptic: haptic);
   }
 
   double _phase(double from, double to) =>

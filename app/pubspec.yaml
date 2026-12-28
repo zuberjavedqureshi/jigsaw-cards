@@ -30,8 +30,11 @@ flutter:
     # Wanderwick pictures (W4-R5): bundled in every flavor. The preview
     # flavor reads these same files; it has no artwork of its own any more.
     - assets/artwork/sunnyMeadows/
-    # Original synthesised sound effects (W5-P2; tool/make_sfx.py).
-    - assets/sfx/
+    # Sound effects (W5-P7): processed by tool/process_sfx.py from the
+    # ElevenLabs masters in audio_src/sfx_w5p7/ (not bundled). The W5-P2
+    # sounds in assets/sfx/ stay in the repository but are no longer used
+    # or bundled.
+    - assets/sounds/
     # Display font licence (W5-P3), registered with LicenseRegistry.
     - assets/fonts/OFL-Fredoka.txt
   # Display font (W5-P3): Fredoka, SIL OFL 1.1, unmodified variable font.

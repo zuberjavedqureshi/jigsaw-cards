@@ -503,9 +503,23 @@ class PuzzleGame extends FlameGame
       _lastStep = dt;
     }
     if (at != null && dt > 0) _lastFrameAt = at;
+    _reportDeal(dt);
     super.update(dt);
     _settleStuckTiles();
     _sleepIfStill();
+  }
+
+  /// The deal was reported (once per game).
+  bool _dealReported = false;
+
+  /// Reports [GameFeedback.deal] on the introduction's first animated
+  /// frame, as the cards start to spread (W5-P7). The game's loop only runs
+  /// once it may deal (after a Hard level intro, out of pause), so the
+  /// sound follows the animation.
+  void _reportDeal(double dt) {
+    if (_dealReported || dt <= 0 || intro.isFinished) return;
+    _dealReported = true;
+    intents.onFeedback?.call(GameFeedback.deal);
   }
 
   void _settleStuckTiles() {

@@ -23,11 +23,12 @@ void main() {
     }
   }
 
-  /// Sounds of settled moves (one per move; pick-ups and reward sounds
-  /// excluded).
+  /// Sounds of settled moves (one per move: drop, snap or group join).
   List<GameSound> settled(List<GameSound> log) => [
     for (final f in log)
-      if (f != GameSound.pickup && f != GameSound.star && f != GameSound.coin)
+      if (f == GameSound.tileDrop ||
+          f == GameSound.tileSnap ||
+          f == GameSound.groupJoin)
         f,
   ];
 
@@ -55,7 +56,7 @@ void main() {
       expect(h.game.isAnimating, isFalse);
       expectTilesOnCells(h);
       expect(settled(log), hasLength(2), reason: 'one per settled move');
-      expect(log.where((f) => f == GameSound.pickup), hasLength(2));
+      expect(log.where((f) => f == GameSound.tilePickup), hasLength(2));
     });
 
     testWidgets('a cancelled drag followed at once by another drag', (
@@ -126,10 +127,16 @@ void main() {
       expect(find.byKey(const Key('completion')), findsOneWidget);
       expect(h.state.reward!.isNew, isTrue);
       expect(h.container.read(progressProvider).cards, hasLength(1));
-      expect(log.where((f) => f == GameSound.complete), hasLength(1));
+      expect(log.where((f) => f == GameSound.levelComplete), hasLength(1));
       expect(settled(log), hasLength(h.state.swaps));
-      expect(settled(log).last, GameSound.complete);
-      expect(haptics.where((k) => k == HapticKind.celebration), hasLength(1));
+      expect(settled(log).last, GameSound.groupJoin);
+      // W5-P7: subtle haptics only (light), at most one per move.
+      expect(haptics.toSet(), {HapticKind.light});
+      expect(
+        haptics.length,
+        lessThanOrEqualTo(h.state.swaps + h.state.reward!.result!.stars),
+        reason: 'one per move at most, plus one per earned star',
+      );
       expectTilesOnCells(h);
     });
 
@@ -150,18 +157,21 @@ void main() {
     });
   });
 
-  group('haptics (correct-only) and sound', () {
-    testWidgets('a correct placement: a light haptic and its sound; picking '
-        'up makes a sound but no haptic', (tester) async {
+  // W5-P7: haptics are subtle and rare: a light one for a snap or a join,
+  // none for picking up or a plain swap.
+  group('haptics and sound', () {
+    testWidgets('a correct placement: the pickup and snap sounds and one '
+        'light haptic', (tester) async {
       final haptics = <HapticKind>[];
       final sounds = <GameSound>[];
       final h = await pumpPuzzle(tester, hapticLog: haptics, soundLog: sounds);
       final (a, aTarget) = misplacedTileAndTarget(h.puzzle);
       await h.swap(a, aTarget);
-      expect(haptics, hasLength(1), reason: 'one haptic per move at most');
-      expect(haptics.single, isNot(HapticKind.celebration));
-      expect(sounds.first, GameSound.pickup);
-      expect(sounds, hasLength(2));
+      expect(haptics, [HapticKind.light], reason: 'none on pick-up');
+      expect(sounds.where((s) => s != GameSound.cardDeal), [
+        GameSound.tilePickup,
+        GameSound.tileSnap,
+      ]);
     });
 
     testWidgets('an incorrect swap gives no haptic', (tester) async {
@@ -198,7 +208,7 @@ void main() {
       await h.swap(from!, to!);
       expect(h.state.swaps, 1);
       expect(haptics, isEmpty, reason: 'incorrect moves never vibrate');
-      expect(settled(sounds), [GameSound.swap]);
+      expect(settled(sounds), [GameSound.tileDrop]);
     });
 
     testWidgets('a cancelled drag gives no haptic and no move sound', (
@@ -233,7 +243,7 @@ void main() {
       await h.settle(frames: 50);
       expect(find.byKey(const Key('completion')), findsOneWidget);
       expect(haptics, isEmpty);
-      expect(sounds, contains(GameSound.complete));
+      expect(sounds, contains(GameSound.levelComplete));
     });
 
     testWidgets('sound off silences every sound; haptics still play', (
@@ -253,7 +263,7 @@ void main() {
       }
       await h.settle(frames: 50);
       expect(sounds, isEmpty, reason: 'includes star and coin sounds');
-      expect(haptics, contains(HapticKind.celebration));
+      expect(haptics, contains(HapticKind.light));
     });
   });
 

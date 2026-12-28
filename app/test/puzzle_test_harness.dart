@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jigsaw_cards/artwork/artwork_source.dart';
 import 'package:jigsaw_cards/artwork/puzzle_artwork.dart';
 import 'package:jigsaw_cards/artwork/temporary_artwork.dart';
+import 'package:jigsaw_cards/feedback/feedback.dart';
 import 'package:jigsaw_cards/feedback/haptics.dart';
 import 'package:jigsaw_cards/feedback/sounds.dart';
 import 'package:jigsaw_cards/game/praise/praise_rules.dart';
@@ -176,6 +177,12 @@ Future<Harness> pumpPuzzle(
         ),
       hapticPlayerProvider.overrideWithValue((k) async => hapticLog?.add(k)),
       soundPlayerProvider.overrideWithValue((s) async => soundLog?.add(s)),
+      // W5-P7: the feedback rate limit runs on the test's fake time.
+      feedbackClockProvider.overrideWithValue(
+        () => Duration(
+          microseconds: tester.binding.clock.now().microsecondsSinceEpoch,
+        ),
+      ),
       if (clock != null) playClockProvider.overrideWithValue(clock),
     ],
   );
